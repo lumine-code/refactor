@@ -1,9 +1,9 @@
 {
   "title": "refactor",
   "description": "Rename a symbol through the TypeScript language server.",
-  "recordedOn": "2026-11-08",
-  "sourceRevision": "2a21375d81a9db3505af15ffb40a31fae96ea01b",
-  "themeSourceRevision": "c63e492937bbcb7cb1a021cdc1c0284f990ac4d5",
+  "recordedOn": "2026-12-05",
+  "sourceRevision": "f7a2d10b473c21c3d9b1322253bb55320b62432c",
+  "themeSourceRevision": "05c7497fc4dfefd5a6968ee12b0f607774621124",
   "mode": "normal",
   "fontSettings": "default",
   "scenario": "demo.js",
@@ -11,8 +11,8 @@
   "environment": {
     "platform": "win32",
     "arch": "x64",
-    "electron": "45.2.3",
-    "chrome": "156.0.8078.80",
+    "electron": "45.6.1",
+    "chrome": "156.0.8078.129",
     "devicePixelRatio": 1,
     "locale": "en-GB",
     "fontFamily": "Fira Code, Menlo, DejaVu Sans Mono, Consolas, monospace",
@@ -21,320 +21,65 @@
   },
   "viewport": { "width": 1150, "height": 600 },
   "cornerRadius": 10,
-  "privacy": { "version": 1, "location": "neutral", "textChecked": true },
+  "privacy": { "version": 1, "location": "workspace-scratch", "textChecked": true },
   "sources": {
     "editor": {
-      "revision": "3709351ae9bd91a9e16eee6f03a4e26a3d86b443",
-      "dirty": true,
-      "workingTreeHash": "09e117321a564d98483d506a236aca81da6bf69e8743301172fff76d090d89ed"
+      "revision": "87d7c4ffca377b42666789470e3aab1ce6c6ab4f",
+      "dirty": false,
+      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
     },
     "package": {
-      "revision": "2a21375d81a9db3505af15ffb40a31fae96ea01b",
+      "revision": "f7a2d10b473c21c3d9b1322253bb55320b62432c",
       "dirty": false,
       "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
     },
     "refactor": {
-      "revision": "2a21375d81a9db3505af15ffb40a31fae96ea01b",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "about": {
-      "revision": "a678a537ad7783ff6014875062dc98540d86ceec",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "background-tips": {
-      "revision": "beda5213c63614c10d69a7a4ea821570e4c10929",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "breadcrumbs": {
-      "revision": "f9b19c26e03e8674f70c01467b9a920b0b365e2d",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "command-palette": {
-      "revision": "3732754ea58d0d52c71d26a3237eb54d952995a1",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "deprecation-cop": {
-      "revision": "6d9d1b7fce6defd66750a33447f17958f4de91f5",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "dev-live-reload": {
-      "revision": "cfd148cd8da39db0f5a78b37e579f0982e88bb55",
+      "revision": "f7a2d10b473c21c3d9b1322253bb55320b62432c",
       "dirty": false,
       "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
     },
     "diagnostics": {
-      "revision": "149a38674f7d078b0b1869422ff7d123612b0a4d",
-      "dirty": true,
-      "workingTreeHash": "cde082ecae5daf3f3d403eec10cb5da721e01638a6f5f0055664274a73b3266d"
+      "revision": "dec2f768474597c4726933c539f4b2629bd831cc",
+      "dirty": false,
+      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
     },
     "documentation-view": {
-      "revision": "f4218fe0d9a01710b86c20f5c918ba7f21a0b264",
-      "dirty": true,
-      "workingTreeHash": "d8cce1a180dea177543b41c21f652bdef0682be525bd60fa478e1d605928d71d"
-    },
-    "encoding-selector": {
-      "revision": "19fe98b6b17012a3c471cd437d67a2fedbcbad4b",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "git-chunk": {
-      "revision": "f687399976d30beff40a66b4e9e0a0fb4da7a0e8",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "go-to-line": {
-      "revision": "8054637b50a6b69351d3d36aa2598ecc4f824b8a",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "grammar-selector": {
-      "revision": "df00f63558ddaf9ea045a4a15d5dc456268307a6",
+      "revision": "4dd7f5a145527c86f59b1279f52c8badab2f1950",
       "dirty": false,
       "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
     },
     "hover": {
-      "revision": "93fbb37e57b6d3e7569b91b6520c76b5bcc2bb4f",
+      "revision": "9af1f2eb24ff57343c701c54422a48f044443f16",
       "dirty": false,
       "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
     },
     "ide": {
-      "revision": "2bcfad6fa5a0368735e2abe9ccd6bd6bd5c295e3",
+      "revision": "cc4248bc1821011ae68618762aeea152099b3b30",
       "dirty": false,
       "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
     },
     "ide-typescript": {
-      "revision": "65bbe4de08b3ff758862f6a057611c8c5b7b7503",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "incompatible-packages": {
-      "revision": "239c853d7f3d6e13cf92d3fe19637b73d4147515",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "keybinding-resolver": {
-      "revision": "fc1a73b0ccc2472099305089dcf2224fba704cc8",
-      "dirty": true,
-      "workingTreeHash": "5af3aa9b3de37eed7c280d6d5d0d8f2f80b8d471689de6c291074306cd31acc6"
-    },
-    "language-c": {
-      "revision": "35b4c2c77f069b245ac8260b3128de90500005e6",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "language-css": {
-      "revision": "d59f97e5b49745d40d5b674f069cff3bd3a25f75",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "language-csv": {
-      "revision": "b32b28fa4809715b3d7952143b986f4cc58c6254",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "language-diff": {
-      "revision": "0ed49b8231ae0e65af8516f2cc697882904eef07",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "language-gfm": {
-      "revision": "09e0f4b4c2873bfe1a0bcbfd49f8b80d904ba17f",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "language-git": {
-      "revision": "6cf4202471664a936dc2f4addcd57d257b901b0b",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "language-html": {
-      "revision": "99651f77aa90171c1eecb50ab5f4535f9d270c76",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "language-hyperlink": {
-      "revision": "fb8d7ca5c0ec81e3a0b423e4d8dcec6369c12855",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "language-ipython": {
-      "revision": "ae2b40d8ec74c183a2845ef2788a03388001b46f",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "language-javascript": {
-      "revision": "d1ed20c11a8649b2aac0ccc03403f65b86663c43",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "language-json": {
-      "revision": "12769fa7b016c3945956728167a3efea7036d7b5",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "language-log": {
-      "revision": "8ae6711bdbdcb744b935c6a83dbaf3d0060ef0e9",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "language-powershell": {
-      "revision": "e385ce1edd9c4d0683e20e602ad179eff06c7db8",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "language-python": {
-      "revision": "15e0ab2b09b8d155952019abd94103083dcb3d38",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "language-regex": {
-      "revision": "24c8815bb07d314329c4e1a4e916a23ff9889a79",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "language-shellscript": {
-      "revision": "ef3b20233d28215fe134fd8038e57a6e31808c58",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "language-source": {
-      "revision": "95a1a674f89f802fc28c3734a852bf06ccb75436",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "language-sql": {
-      "revision": "090dab28f9d6b3905344a3e7ccfa4dadd5e771ef",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "language-text": {
-      "revision": "6fa3d5d939239d3b253ae017b63ce06eda2393b5",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "language-todo": {
-      "revision": "413a1a5e6dffa0651e9d4a2f1f975ebaf0341802",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "language-toml": {
-      "revision": "46678ea566eb6e82a63cb0795c1c51da46983929",
+      "revision": "9f90a27f2881f5bf332bb3db19a1d188dd3b7f74",
       "dirty": false,
       "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
     },
     "language-typescript": {
-      "revision": "5ad36cd0dec01d982b513a2864bdabc05a6c3c00",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "language-xml": {
-      "revision": "973bf0c5d53f3cd32fbc7afac7e89ee39252e264",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "language-yaml": {
-      "revision": "012b3587ff28373097423df1136b4bdb200185b5",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "launcher": {
-      "revision": "29559b1bf4b1d43c450fc266dc789f92f6e8bb70",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "line-ending": {
-      "revision": "43041c4f2726ec87fa39fbdb6651def719936812",
+      "revision": "3da0d31d87befa42bd1750fbbef797fdb9f98db5",
       "dirty": false,
       "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
     },
     "linter": {
-      "revision": "28acd104a7ffd5ab55701f72aef66f8426d9dbc6",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "lumine-updater": {
-      "revision": "a7d80300dfe4877f62273de2354f913ad7256618",
+      "revision": "44f9313895ae698665d8f08732f08dfc0b2c268e",
       "dirty": false,
       "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
     },
     "marker": {
-      "revision": "7a6c90a359fddd126b0c02da95e942b0ce7e0935",
+      "revision": "5ff6bf4baad850d5aafd13cf3b53f861c41c527f",
       "dirty": false,
       "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "metadata": {
-      "revision": "ad5e50144e4d043ef640e15ff1d86a82ae76db45",
-      "dirty": true,
-      "workingTreeHash": "210682f9d49466041f2d91dca77d99cdf59ccc6dbcb3b9eed2a45bd896d97d2e"
-    },
-    "notifications": {
-      "revision": "a01c7ef6b5becfc455411a48281a96eef49aec6f",
-      "dirty": true,
-      "workingTreeHash": "cf5723b6f9f54088d6da052f3c216b751c406fe74cd8e95784d34241b0679b9a"
     },
     "one-theme": {
-      "revision": "c63e492937bbcb7cb1a021cdc1c0284f990ac4d5",
-      "dirty": true,
-      "workingTreeHash": "32f2b351abe8959dcfd5cff800119140393e08f8eb9fc5b40144444814d37ee8"
-    },
-    "search-panel": {
-      "revision": "43d6d4c7edffbb4dee003a4c7365ada690a2e2c1",
-      "dirty": true,
-      "workingTreeHash": "9e629b579e65e085da22744a626b78facda2eab520e7e027ada6041c82b42c20"
-    },
-    "settings-view": {
-      "revision": "8dd4d91c4b0b0f4c88f6abdffc643c4b06ed4c42",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "snippets": {
-      "revision": "caedb4fd2de591c3fc381a0cb05a7f799eecacb6",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "status-bar": {
-      "revision": "2d984b6ab526a32cece64f06ca59083101ce4f87",
-      "dirty": true,
-      "workingTreeHash": "fe0346a0694e5ade18171e596137d4cdf6b09391fc87090a274b9d12825532fb"
-    },
-    "styleguide": {
-      "revision": "c4aea007f78b166b7fc136c913c8f81f6d24bb2f",
-      "dirty": true,
-      "workingTreeHash": "3b5a706ac0be3742e8f493d1f80babe7389fd275db5539754c3edbfe973bdaae"
-    },
-    "tabs": {
-      "revision": "d8abf2cf2144cc4c5f325fc3f502bd1b560926ec",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "timecop": {
-      "revision": "276398dbcfa0bd99fb076cedfc179e3dd64f412d",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "title-bar": {
-      "revision": "a5836594aa4b979b44d32951e93e600dc797a51d",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "tree-view": {
-      "revision": "e04afeb85eb89df5e7c2124f9efc98e7d6d0cbd6",
-      "dirty": true,
-      "workingTreeHash": "9870c30c5dc192c511e824e3b1719c8c8dc4373852e6e7f10b9232402807f911"
-    },
-    "whitespace": {
-      "revision": "178be4353402ce3b2e72df1d8e48f4ccf2a6f920",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "window-title": {
-      "revision": "702b12e2bcec7c6f481a65fe44e5c0cd3d2ea2ae",
+      "revision": "05c7497fc4dfefd5a6968ee12b0f607774621124",
       "dirty": false,
       "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
     }
@@ -351,7 +96,7 @@
       "label": "Rename a symbol through the TypeScript language server.",
       "width": 1150,
       "height": 600,
-      "sha256": "e1f2937ccfb683be78cfebc9637be01c66c3da0c3c83d326076dc8507ce45aca"
+      "sha256": "aa2265bcc8146f60377d36ef17b997d081cda242d03da2cced57c532b07755bb"
     }
   ]
 }
