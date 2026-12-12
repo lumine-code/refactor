@@ -234,13 +234,30 @@ describe("refactor request ownership", () => {
 
   it("rejects a withdrawn provider's pending edit result", async () => {
     const result = deferred();
+    const dispose = jasmine.createSpy("dispose");
     const { provider, edge } = provide({
       rename: jasmine.createSpy("rename").and.returnValue(result.promise),
     });
     const { pending } = await confirm(provider);
     edge.dispose();
-    result.resolve(edits());
+    result.resolve({ ...edits(), dispose });
     await pending;
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(editor.getText()).toBe("old text");
+    expect(fs.readFileSync(otherPath, "utf8")).toBe("old target");
+  });
+
+  it("releases the result once when a provider retires between resolution and delivery", async () => {
+    const result = deferred();
+    const dispose = jasmine.createSpy("dispose");
+    const { provider, edge } = provide({
+      rename: jasmine.createSpy("rename").and.returnValue(result.promise),
+    });
+    const { pending } = await confirm(provider);
+    result.resolve({ ...edits(), dispose });
+    queueMicrotask(() => edge.dispose());
+    await pending;
+    expect(dispose).toHaveBeenCalledTimes(1);
     expect(editor.getText()).toBe("old text");
     expect(fs.readFileSync(otherPath, "utf8")).toBe("old target");
   });
@@ -319,14 +336,16 @@ describe("refactor request ownership", () => {
 
   it("preserves provider-owned applied edits without applying them a second time", async () => {
     lumine.config.set("refactor.offerUndoNotification", true);
+    const dispose = jasmine.createSpy("dispose");
     const { provider } = provide({
       rename: jasmine.createSpy("rename").and.callFake(() => {
         editor.setText("Provider already applied its rename");
-        return Promise.resolve({ outcome: "applied", paths: [filePath] });
+        return Promise.resolve({ outcome: "applied", paths: [filePath], dispose });
       }),
     });
     const { pending } = await confirm(provider);
     await pending;
+    expect(dispose).toHaveBeenCalledTimes(1);
     expect(editor.getText()).toBe("Provider already applied its rename");
     expect(
       lumine.notifications.getNotifications().some((item) => item.getType() === "success"),

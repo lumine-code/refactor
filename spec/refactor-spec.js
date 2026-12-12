@@ -96,14 +96,31 @@ describe("refactor", () => {
         ],
       }),
     });
+    const measure = spyOn(editorA.getBuffer(), "getTextLengthInRange").and.callThrough();
     const read = spyOn(editorA, "getTextInBufferRange").and.throwError("unbounded symbol read");
     const prompt = spyOn(mainModule, "promptForName").and.resolveTo("new");
     await mainModule.rename({ target: editorA.getElement() });
+    expect(measure).toHaveBeenCalled();
     expect(read).not.toHaveBeenCalled();
     expect(prompt).not.toHaveBeenCalled();
     expect(provider.rename).not.toHaveBeenCalled();
     expect(editorA.getSelectedBufferRange()).toEqual(originalRange);
     expect(lumine.notifications.getNotifications().at(-1).getDetail()).toContain("4096");
+  });
+
+  it("defers reading the source for a prepared placeholder until a replacement is submitted", async () => {
+    const provider = addProvider({ prepareRename: async () => ({ placeholder: "suggested" }) });
+    const read = spyOn(editorA, "getTextInBufferRange").and.callThrough();
+    const prompt = spyOn(mainModule, "promptForName").and.returnValues(
+      Promise.resolve(null),
+      Promise.resolve("aaa"),
+    );
+    await mainModule.rename({ target: editorA.getElement() });
+    expect(read).not.toHaveBeenCalled();
+    await mainModule.rename({ target: editorA.getElement() });
+    expect(prompt.calls.allArgs().map(([name]) => name)).toEqual(["suggested", "suggested"]);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(provider.rename).not.toHaveBeenCalled();
   });
 
   function resultFor(newName) {
