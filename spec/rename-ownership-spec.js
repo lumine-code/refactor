@@ -526,6 +526,136 @@ describe("refactor request ownership", () => {
     }
   });
 
+  it("keeps a second transaction made by an observer of the renamed buffer", async () => {
+    const apply = require(path.join(packagePath, "lib/apply-edits"));
+    const buffer = editor.getBuffer();
+    const listener = buffer.onDidChangeText(() => {
+      listener.dispose();
+      buffer.append(" by hand");
+    });
+    await expectAsync(apply.execute(edits().edits)).toBeRejectedWithError(
+      /Another edit interrupted/,
+    );
+    expect(editor.getText()).toBe("new text by hand");
+    expect(fs.readFileSync(otherPath, "utf8")).toBe("old target");
+    editor.undo();
+    expect(editor.getText()).toBe("new text");
+  });
+
+  it("compensates a previous undo when its listener edits the next target", async () => {
+    const apply = require(path.join(packagePath, "lib/apply-edits"));
+    const other = await lumine.workspace.open(otherPath);
+    const response = await apply.execute(edits().edits);
+    const listener = editor.getBuffer().onDidChangeText(() => {
+      listener.dispose();
+      other.getBuffer().append(" by hand");
+    });
+    expect(await response.revert()).toBeFalse();
+    expect(editor.getText()).toBe("new text");
+    expect(other.getText()).toBe("new target by hand");
+  });
+
+  it("compensates earlier buffers and propagates an exception during undo", async () => {
+    const apply = require(path.join(packagePath, "lib/apply-edits"));
+    const other = await lumine.workspace.open(otherPath);
+    const response = await apply.execute(edits().edits);
+    spyOn(other.getBuffer(), "revertToCheckpoint").and.throwError("undo failed");
+    await expectAsync(response.revert()).toBeRejectedWithError("undo failed");
+    expect(editor.getText()).toBe("new text");
+    expect(other.getText()).toBe("new target");
+  });
+
+  it("reports an incomplete undo rather than compensating over a new edit", async () => {
+    const apply = require(path.join(packagePath, "lib/apply-edits"));
+    const other = await lumine.workspace.open(otherPath);
+    const response = await apply.execute(edits().edits);
+    const listener = other.getBuffer().onDidChangeText(() => {
+      listener.dispose();
+      editor.getBuffer().append(" by hand");
+    });
+    await expectAsync(response.revert()).toBeRejectedWithError(/incomplete[\s\S]*origin\.txt/);
+    expect(editor.getText()).toBe("old text by hand");
+    expect(other.getText()).toBe("new target");
+  });
+
+  it("reports every file that failed to save during undo", async () => {
+    const apply = require(path.join(packagePath, "lib/apply-edits"));
+    const other = await lumine.workspace.open(otherPath);
+    lumine.config.set("refactor.saveAfterEditInOpenBuffers", true);
+    const response = await apply.execute(edits().edits);
+    spyOn(editor, "save").and.rejectWith(new Error("first save"));
+    spyOn(other, "save").and.rejectWith(new Error("second save"));
+    await expectAsync(response.revert()).toBeRejectedWithError(
+      /incomplete[\s\S]*origin\.txt: first save[\s\S]*closed\.txt: second save/,
+    );
+    expect(fs.readFileSync(filePath, "utf8")).toBe("new text");
+    expect(fs.readFileSync(otherPath, "utf8")).toBe("new target");
+  });
+
+  it("shares an undo and restores both the editor and an unchanged file", async () => {
+    const apply = require(path.join(packagePath, "lib/apply-edits"));
+    const response = await apply.execute(edits().edits);
+    try {
+      const undo = response.revert();
+      expect(response.revert()).toBe(undo);
+      expect(await undo).toBeTrue();
+      expect(editor.getText()).toBe("old text");
+      expect(fs.readFileSync(otherPath, "utf8")).toBe("old target");
+    } finally {
+      response.dispose();
+    }
+  });
+
+  for (const change of [
+    "edited",
+    "reopened",
+    "overwritten on disk",
+    "retargeted",
+    "lost history",
+  ]) {
+    it(`refuses the whole undo if the last target was ${change}`, async () => {
+      const apply = require(path.join(packagePath, "lib/apply-edits"));
+      let other = ["reopened", "overwritten on disk"].includes(change)
+        ? null
+        : await lumine.workspace.open(otherPath);
+      const response = await apply.execute(edits().edits);
+      try {
+        if (change === "edited") other.getBuffer().append(" by hand");
+        if (change === "reopened") other = await lumine.workspace.open(otherPath);
+        if (change === "overwritten on disk") fs.writeFileSync(otherPath, "out target");
+        if (change === "retargeted") {
+          other.getBuffer().setPath(otherPath + ".tmp");
+          other.getBuffer().setPath(otherPath);
+        }
+        if (change === "lost history") other.getBuffer().clearUndoStack();
+        const diskText = fs.readFileSync(otherPath, "utf8");
+        expect(await response.revert()).toBeFalse();
+        expect(editor.getText()).toBe("new text");
+        if (other)
+          expect(other.getText()).toBe(change === "edited" ? "new target by hand" : "new target");
+        expect(fs.readFileSync(otherPath, "utf8")).toBe(diskText);
+      } finally {
+        response.dispose();
+      }
+    });
+  }
+
+  it("does not roll back a later user edit when a pending save fails", async () => {
+    const apply = require(path.join(packagePath, "lib/apply-edits"));
+    const loaded = await TextBuffer.load(otherPath);
+    spyOn(TextBuffer, "load").and.resolveTo(loaded);
+    const pending = deferred();
+    spyOn(loaded, "save").and.returnValue(pending.promise);
+    const rename = apply.execute(edits().edits);
+    await conditionPromise(() => loaded.save.calls.any());
+    editor.getBuffer().append(" by hand");
+    pending.reject(new Error("save failed"));
+    await expectAsync(rename).toBeRejectedWithError(/prevented rollback/);
+    expect(editor.getText()).toBe("new text by hand");
+    expect(loaded.isDestroyed()).toBeTrue();
+    expect(fs.readFileSync(otherPath, "utf8")).toBe("old target");
+  });
+
   it("releases a loaded buffer if applying its edits fails before checkpoint ownership transfers", async () => {
     const apply = require(path.join(packagePath, "lib/apply-edits"));
     const loaded = await TextBuffer.load(otherPath);
