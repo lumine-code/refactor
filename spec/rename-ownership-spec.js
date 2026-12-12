@@ -592,6 +592,83 @@ describe("refactor request ownership", () => {
     expect(fs.readFileSync(otherPath, "utf8")).toBe("new target");
   });
 
+  it("retires an unresponsive provider on unload and allows new renames after cancellation", async () => {
+    const held = deferred();
+    const { provider } = provide({
+      rename: jasmine.createSpy("rename").and.returnValue(held.promise),
+    });
+    const { pending } = await confirm(provider);
+    const signal = provider.rename.calls.first().args[3].signal;
+    const closing = new AbortController();
+    try {
+      await mainModule.prepareToUnloadWindow(closing.signal);
+      expect(signal.aborted).toBeTrue();
+      await pending;
+      await mainModule.rename();
+      expect(provider.rename).toHaveBeenCalledTimes(1);
+      closing.abort();
+      spyOn(mainModule, "promptForName").and.resolveTo("other");
+      provider.rename.and.resolveTo({ outcome: "aborted" });
+      await mainModule.rename();
+      expect(provider.rename).toHaveBeenCalledTimes(2);
+    } finally {
+      closing.abort();
+      held.resolve(null);
+    }
+  });
+
+  it("drains rename and undo writes and blocks undo until the close is cancelled", async () => {
+    lumine.config.set("refactor.offerUndoNotification", true);
+    const loaded = await TextBuffer.load(otherPath);
+    spyOn(TextBuffer, "load").and.resolveTo(loaded);
+    const save = loaded.save.bind(loaded);
+    const gate = deferred(),
+      undoGate = deferred();
+    const saving = spyOn(loaded, "save").and.callFake(async () => {
+      await (saving.calls.count() === 1 ? gate : undoGate).promise;
+      return save();
+    });
+    const { provider } = provide({ rename: jasmine.createSpy("rename").and.resolveTo(edits()) });
+    const closing = new AbortController(),
+      retry = new AbortController();
+    let notification;
+    try {
+      const { pending } = await confirm(provider);
+      await conditionPromise(() => saving.calls.any());
+      let drained = false;
+      const ready = mainModule.prepareToUnloadWindow(closing.signal).then(() => (drained = true));
+      await flush();
+      expect(drained).toBeFalse();
+      gate.resolve();
+      await Promise.all([pending, ready]);
+      notification = lumine.notifications
+        .getNotifications()
+        .find((item) => item.getOptions().buttons?.[0]?.text === "Undo");
+      const undo = notification.getOptions().buttons[0].onDidClick;
+      await undo();
+      expect(editor.getText()).toBe("new text");
+      expect(saving).toHaveBeenCalledTimes(1);
+
+      closing.abort();
+      const reverting = undo();
+      await conditionPromise(() => saving.calls.count() === 2);
+      drained = false;
+      const done = mainModule.prepareToUnloadWindow(retry.signal).then(() => (drained = true));
+      await flush();
+      expect(drained).toBeFalse();
+      undoGate.resolve();
+      await Promise.all([reverting, done]);
+      expect(fs.readFileSync(otherPath, "utf8")).toBe("old target");
+      expect(loaded.isDestroyed()).toBeTrue();
+    } finally {
+      gate.resolve();
+      undoGate.resolve();
+      closing.abort();
+      retry.abort();
+      notification?.dismiss();
+    }
+  });
+
   it("shares an undo and restores both the editor and an unchanged file", async () => {
     const apply = require(path.join(packagePath, "lib/apply-edits"));
     const response = await apply.execute(edits().edits);
