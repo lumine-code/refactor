@@ -99,6 +99,7 @@ describe("refactor request ownership", () => {
     await mainModule.dialog?.destroy();
     if (lumine.packages.isPackageActive("refactor"))
       await lumine.packages.deactivatePackage("refactor");
+    await lumine.workspace.discardEditorWindows();
     for (const item of lumine.workspace.getTextEditors()) item.destroy();
     const relative = path.relative(os.tmpdir(), directory);
     if (path.isAbsolute(relative) || relative === ".." || relative.startsWith(`..${path.sep}`)) {
@@ -130,6 +131,38 @@ describe("refactor request ownership", () => {
     expect(editor.getText()).toBe("old text");
     expect(other.getText()).toBe("old target");
     expect(fs.readFileSync(otherPath, "utf8")).toBe("old target");
+  });
+
+  it("keeps distinct drafts for one path separate and uses the invoking buffer for its own edit", async () => {
+    const workspace = lumine.workspace;
+    const secondWindow = await workspace.openEditorWindow({ show: false });
+    const draft = workspace.buildTextEditor({
+      buffer: new TextBuffer({ filePath, text: "old remote draft" }),
+    });
+    secondWindow.getEditorContainer().getActivePane().addItem(draft);
+    const apply = require(path.join(packagePath, "lib/apply-edits"));
+    const fileEdits = new Map([[filePath, edits().edits.get(filePath)]]);
+    const scan = spyOn(workspace, "getTextEditors").and.callThrough();
+    const lookup = spyOn(workspace, "getTextEditorsForPath").and.callThrough();
+    const load = spyOn(TextBuffer, "load").and.callThrough();
+
+    const ordinary = await apply.execute(fileEdits, { window: secondWindow });
+    try {
+      expect(editor.getText()).toBe("new text");
+      expect(draft.getText()).toBe("old remote draft");
+      await ordinary.revert();
+    } finally {
+      ordinary.dispose();
+    }
+
+    const invoked = await apply.execute(fileEdits, { sourceEditor: draft, window: secondWindow });
+    invoked.dispose();
+    expect(draft.getText()).toBe("new remote draft");
+    expect(editor.getText()).toBe("old text");
+    expect(fs.readFileSync(filePath, "utf8")).toBe("old text");
+    expect(scan).not.toHaveBeenCalled();
+    expect(lookup).toHaveBeenCalledOnceWith(filePath, { exact: true });
+    expect(load).not.toHaveBeenCalled();
   });
 
   it("does not recreate a prompt when preparation completes after deactivation", async () => {
@@ -385,6 +418,65 @@ describe("refactor request ownership", () => {
     expect(loaded.isDestroyed()).toBe(true);
   });
 
+  for (const change of ["text", "path"]) {
+    it(`rejects a target whose ${change} changed and returned during preparation`, async () => {
+      const apply = require(path.join(packagePath, "lib/apply-edits"));
+      const buffer = editor.getBuffer();
+      const loaded = await TextBuffer.load(otherPath);
+      const gate = deferred();
+      spyOn(TextBuffer, "load").and.returnValue(gate.promise);
+      const textChanges = spyOn(buffer, "onDidChange").and.callThrough();
+      const pathChanges = spyOn(buffer, "onDidChangePath").and.callThrough();
+      const pending = apply.execute(edits().edits);
+      try {
+        expect(textChanges).not.toHaveBeenCalled();
+        expect(pathChanges).not.toHaveBeenCalled();
+        if (change === "text") {
+          buffer.setText("user edit");
+          expect(buffer.undo()).toBeTrue();
+        } else {
+          buffer.setPath(`${filePath}.moved`);
+          buffer.setPath(filePath);
+        }
+        expect(buffer.getText()).toBe("old text");
+        expect(buffer.getPath()).toBe(filePath);
+
+        gate.resolve(loaded);
+        await expectAsync(pending).toBeRejectedWith(
+          jasmine.objectContaining({ name: "AbortError" }),
+        );
+        expect(buffer.getText()).toBe("old text");
+        expect(fs.readFileSync(otherPath, "utf8")).toBe("old target");
+        expect(loaded.isDestroyed()).toBeTrue();
+      } finally {
+        gate.resolve(loaded);
+        await Promise.allSettled([pending]);
+      }
+    });
+  }
+
+  it("rolls back earlier targets when an observer changes the next buffer during application", async () => {
+    const apply = require(path.join(packagePath, "lib/apply-edits"));
+    const other = await lumine.workspace.open(otherPath);
+    let updated = false;
+    const subscription = editor.getBuffer().onDidChangeText(() => {
+      if (updated) return;
+      updated = true;
+      other.setText("changed by an observer");
+    });
+    try {
+      await expectAsync(apply.execute(edits().edits)).toBeRejectedWith(
+        jasmine.objectContaining({ name: "AbortError" }),
+      );
+      expect(updated).toBeTrue();
+      expect(editor.getText()).toBe("old text");
+      expect(other.getText()).toBe("changed by an observer");
+      expect(fs.readFileSync(otherPath, "utf8")).toBe("old target");
+    } finally {
+      subscription.dispose();
+    }
+  });
+
   it("does not save an isolated loaded buffer over a target opened while loading", async () => {
     const loaded = await TextBuffer.load(otherPath);
     const gate = deferred();
@@ -404,6 +496,34 @@ describe("refactor request ownership", () => {
     expect(newEditor.getText()).toBe("New open editor text");
     expect(fs.readFileSync(otherPath, "utf8")).toBe("old target");
     expect(loaded.isDestroyed()).toBe(true);
+  });
+
+  it("revalidates the same buffer when its original view closes during another target's load", async () => {
+    const workspace = lumine.workspace;
+    const sibling = editor.copy();
+    workspace.paneForItem(editor).splitRight({ items: [sibling], activate: false });
+    const buffer = editor.getBuffer();
+    const loaded = await TextBuffer.load(otherPath);
+    const gate = deferred();
+    spyOn(TextBuffer, "load").and.returnValue(gate.promise);
+    const lookup = spyOn(workspace, "getTextEditorsForBuffer").and.callThrough();
+    const apply = require(path.join(packagePath, "lib/apply-edits"));
+    const pending = apply.execute(edits().edits, { window: workspace.getMainWindow() });
+    try {
+      expect(TextBuffer.load).toHaveBeenCalledOnceWith(otherPath);
+      editor.destroy();
+      expect(sibling.getBuffer()).toBe(buffer);
+      gate.resolve(loaded);
+      const response = await pending;
+      response.dispose();
+
+      expect(lookup).toHaveBeenCalledOnceWith(buffer);
+      expect(sibling.getText()).toBe("new text");
+      expect(fs.readFileSync(otherPath, "utf8")).toBe("new target");
+    } finally {
+      gate.resolve(loaded);
+      await Promise.allSettled([pending]);
+    }
   });
 
   it("releases a loaded buffer if applying its edits fails before checkpoint ownership transfers", async () => {
