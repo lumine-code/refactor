@@ -110,11 +110,21 @@ describe("Refactor command editor targets", () => {
     }
   });
   it("disables a menu rename with multiple cursors", async () => {
+    provide();
+    const target = first.getElement();
+    expect(lumine.commands.canDispatch(target, "refactor:rename")).toBe(true);
     first.addCursorAtBufferPosition([0, 4]);
-    spyOn(lumine.notifications, "addWarning");
+    const snapshots = spyOn(first, "getSelections").and.callThrough();
+    const warn = spyOn(lumine.notifications, "addWarning");
     await lumine.commands.dispatch(lumine.workspace.getElement(), "refactor:rename");
-    expect(lumine.commands.canDispatch(first.getElement(), "refactor:rename")).toBe(false);
-    expect(lumine.notifications.addWarning).not.toHaveBeenCalled();
+    expect(lumine.commands.canDispatch(target, "refactor:rename")).toBe(false);
+    expect(warn).not.toHaveBeenCalled();
+
+    const abortKeyBinding = jasmine.createSpy("abort rename shortcut");
+    await main.rename({ target, abortKeyBinding });
+    expect(abortKeyBinding).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledOnceWith("Rename requires a single cursor or selection.");
+    expect(snapshots).not.toHaveBeenCalled();
     expect(provider.rename).not.toHaveBeenCalled();
   });
   it("retires an unconfirmed request when another unrelated editor becomes active", async () => {
