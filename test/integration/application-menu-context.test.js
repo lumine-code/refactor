@@ -13,13 +13,7 @@ describe("refactor application menu document context", () => {
     main = (await lumine.packages.activatePackage("refactor")).mainModule;
     first = await lumine.workspace.open();
     first.setText("first symbol");
-    lookup = t.mock.method(
-      main,
-      "providersForEditor",
-      ((value) => () => {
-        return value;
-      })([]),
-    );
+    lookup = t.mock.method(main, "providersForEditor", globalThis.mockResult.value([]));
   });
   afterEach(async () => {
     lease?.dispose();

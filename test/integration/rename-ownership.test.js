@@ -355,11 +355,7 @@ describe("refactor request ownership", () => {
       target === otherPath ? gate.promise : load(target),
     );
     const { provider } = provide(t, {
-      rename: t.mock.fn(
-        ((value) => () => {
-          return Promise.resolve(value);
-        })(edits()),
-      ),
+      rename: t.mock.fn(globalThis.mockResult.resolve(edits())),
     });
     const { pending } = await confirm(provider);
     await conditionPromise(() => TextBuffer.load.mock.callCount() > 0);
@@ -490,11 +486,7 @@ describe("refactor request ownership", () => {
       target === otherPath ? gate.promise : load(target),
     );
     const { provider } = provide(t, {
-      rename: t.mock.fn(
-        ((value) => () => {
-          return Promise.resolve(value);
-        })(edits()),
-      ),
+      rename: t.mock.fn(globalThis.mockResult.resolve(edits())),
     });
     const { pending } = await confirm(provider);
     await conditionPromise(() => TextBuffer.load.mock.callCount() > 0);
@@ -603,20 +595,8 @@ describe("refactor request ownership", () => {
     const other = await lumine.workspace.open(otherPath);
     lumine.config.set("refactor.saveAfterEditInOpenBuffers", true);
     const response = await apply.execute(edits().edits);
-    t.mock.method(
-      editor,
-      "save",
-      ((value) => () => {
-        return Promise.reject(value);
-      })(new Error("first save")),
-    );
-    t.mock.method(
-      other,
-      "save",
-      ((value) => () => {
-        return Promise.reject(value);
-      })(new Error("second save")),
-    );
+    t.mock.method(editor, "save", globalThis.mockResult.reject(new Error("first save")));
+    t.mock.method(other, "save", globalThis.mockResult.reject(new Error("second save")));
     await assert.rejects(
       response.revert(),
       (error) =>
@@ -646,9 +626,7 @@ describe("refactor request ownership", () => {
       closing.abort();
       t.mock.method(mainModule, "promptForName", async () => "other");
       provider.rename.mock.mockImplementation(
-        ((value) => () => {
-          return Promise.resolve(value);
-        })({ outcome: "aborted" }),
+        globalThis.mockResult.resolve({ outcome: "aborted" }),
       );
       await mainModule.rename();
       assert.equal(provider.rename.mock.callCount(), 2);
@@ -671,11 +649,7 @@ describe("refactor request ownership", () => {
       return save();
     });
     const { provider } = provide(t, {
-      rename: t.mock.fn(
-        ((value) => () => {
-          return Promise.resolve(value);
-        })(edits()),
-      ),
+      rename: t.mock.fn(globalThis.mockResult.resolve(edits())),
     });
     const closing = new AbortController(),
       retry = new AbortController();

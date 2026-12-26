@@ -104,10 +104,7 @@ describe("refactor", () => {
     const prompt = t.mock.method(
       mainModule,
       "promptForName",
-      (
-        (values) => () =>
-          values.shift()
-      )([Promise.resolve(null), Promise.resolve("aaa")]),
+      globalThis.mockResult.sequence([Promise.resolve(null), Promise.resolve("aaa")]),
     );
     await mainModule.rename({ target: editorA.getElement() });
     assert.equal(read.mock.callCount(), 0);
@@ -279,9 +276,7 @@ describe("refactor", () => {
   it("uses prepareRename to pre-select the symbol and prefill the placeholder", async (t) => {
     addProvider(t, {
       prepareRename: t.mock.fn(
-        ((value) => () => {
-          return Promise.resolve(value);
-        })({
+        globalThis.mockResult.resolve({
           range: [
             [0, 8],
             [0, 11],
@@ -297,6 +292,9 @@ describe("refactor", () => {
       [0, 11],
     ]);
     assert.equal(dialog.getQueryEditor().getText(), "prepared");
+    assert.equal(dialog.getQueryEditor().getSelectedText(), "prepared");
+    const primary = dialog.getAvailableActions().find((action) => action.primary);
+    assert.equal(primary?.command, "refactor:confirm-rename");
 
     await lumine.commands.dispatch(dialog.getElement(), "core:cancel");
     await completed;
@@ -346,11 +344,7 @@ describe("refactor", () => {
 
   it("stops without falling through when the provider aborts applying", async (t) => {
     const aborting = addProvider(t, {
-      rename: t.mock.fn(
-        ((value) => () => {
-          return Promise.resolve(value);
-        })({ outcome: "aborted" }),
-      ),
+      rename: t.mock.fn(globalThis.mockResult.resolve({ outcome: "aborted" })),
     });
     const fallback = {
       priority: 0,
@@ -381,9 +375,7 @@ describe("refactor", () => {
     lumine.config.set("refactor.offerUndoNotification", true);
     const provider = addProvider(t, {
       rename: t.mock.fn(
-        ((value) => () => {
-          return Promise.resolve(value);
-        })({ outcome: "applied", paths: [pathA, pathB] }),
+        globalThis.mockResult.resolve({ outcome: "applied", paths: [pathA, pathB] }),
       ),
     });
 
@@ -403,11 +395,7 @@ describe("refactor", () => {
 
   it("reports a provider error as a notification", async (t) => {
     addProvider(t, {
-      rename: t.mock.fn(
-        ((value) => () => {
-          return Promise.reject(value);
-        })(new Error("cannot rename this")),
-      ),
+      rename: t.mock.fn(globalThis.mockResult.reject(new Error("cannot rename this"))),
     });
 
     const { dialog, completed } = await invokeRename();

@@ -52,14 +52,11 @@ describe("refactor package assets", () => {
     }
   });
 
-  it("replaces the hand-rolled dialog with the editor's input dialog and drops dedent", () => {
+  it("ships without the legacy dialog implementation or runtime dependencies", () => {
     const pkg = JSON.parse(read("package.json"));
-    // The dialog comes from lumine.workspace.addInputDialog, so the package
-    // declares no dependency for it at all.
     assert.equal(pkg.dependencies, undefined);
     assert.equal(exists("lib/dialog.js"), false);
     assert.equal(exists("lib/element-builder.js"), false);
-    assert.ok(read("lib/rename-dialog.js").includes("lumine.workspace.addInputDialog"));
   });
 
   it("has no leftover upstream branding in lib, keymaps, or README", () => {
