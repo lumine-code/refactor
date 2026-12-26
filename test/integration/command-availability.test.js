@@ -22,7 +22,7 @@ describe("rename provider availability", () => {
       assert.equal(available(), false);
       const edge = main.consumeRefactor(provider);
       assert.equal(available(), true);
-      assert.ok(main.dialogs.size === 0);
+      assert.equal(main.dialogs.size, 0);
       assert.equal(provider.prepareRename.mock.callCount(), 0);
       assert.equal(provider.rename.mock.callCount(), 0);
       editor.addCursorAtBufferPosition([1, 0]);

@@ -123,10 +123,9 @@ describe("Refactor command editor targets", () => {
     const abortKeyBinding = t.mock.fn();
     await main.rename({ target, abortKeyBinding });
     assert.equal(abortKeyBinding.mock.callCount(), 1);
-    assert.deepEqual(
-      warn.mock.calls.map((call) => call.arguments),
-      [["Rename requires a single cursor or selection."]],
-    );
+    assert.deepEqual(globalThis.callArgs(warn), [
+      ["Rename requires a single cursor or selection."],
+    ]);
     assert.equal(snapshots.mock.callCount(), 0);
     assert.equal(provider.rename.mock.callCount(), 0);
   });

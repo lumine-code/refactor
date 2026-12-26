@@ -6,18 +6,6 @@ const path = require("path");
 
 const packageRoot = path.join(__dirname, "../..");
 
-async function until(predicate, description = "condition", timeout = 8000) {
-  const start = Date.now();
-  while (!predicate()) {
-    if (Date.now() - start > timeout) {
-      throw new Error(`Timed out waiting for ${description}`);
-    }
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-}
-
-const settle = (ms = 50) => new Promise((resolve) => setTimeout(resolve, ms));
-
 // Named rather than counted, so a leaked notification names itself in the
 // failure instead of reporting "expected 1 to be 0".
 const notificationSummaries = () =>
@@ -125,7 +113,7 @@ describe("refactor", () => {
     assert.equal(read.mock.callCount(), 0);
     await mainModule.rename({ target: editorA.getElement() });
     assert.deepEqual(
-      prompt.mock.calls.map((call) => call.arguments).map(([name]) => name),
+      globalThis.callArgs(prompt).map(([name]) => name),
       ["suggested", "suggested"],
     );
     assert.equal(read.mock.callCount(), 1);
@@ -192,9 +180,14 @@ describe("refactor", () => {
   }
 
   async function invokeRename() {
-    lumine.commands.dispatch(lumine.views.getView(editorA), "refactor:rename");
-    await until(() => findDialog() !== null, "the rename dialog to appear");
-    return findDialog();
+    const completed = lumine.commands.dispatch(lumine.views.getView(editorA), "refactor:rename");
+    const dialog = await globalThis.conditionPromise(
+      findDialog,
+      "the rename dialog to appear",
+      8000,
+      10,
+    );
+    return { dialog, completed };
   }
 
   it("renames across open buffers and unopened files, one undo step per buffer", async (t) => {
@@ -202,19 +195,17 @@ describe("refactor", () => {
       rename: t.mock.fn(async (_editor, _position, newName) => resultFor(newName)),
     });
 
-    const dialog = await invokeRename();
+    const { dialog, completed } = await invokeRename();
     // The dialog is prefilled with the word under the cursor.
     assert.equal(dialog.getQueryEditor().getText(), "aaa");
 
     dialog.getQueryEditor().setText("zzz");
-    lumine.commands.dispatch(dialog.getElement(), "core:confirm");
+    await lumine.commands.dispatch(dialog.getElement(), "core:confirm");
+    await completed;
 
-    await until(() => editorA.getText() === "zzz bbb zzz\n", "editor A to be renamed");
-    await until(() => editorB.getText() === "xxx zzz\n", "editor B to be renamed");
-    await until(
-      () => fs.readFileSync(pathC, "utf8") === "zzz ccc\n",
-      "the unopened file to be renamed and saved",
-    );
+    assert.equal(editorA.getText(), "zzz bbb zzz\n");
+    assert.equal(editorB.getText(), "xxx zzz\n");
+    assert.equal(fs.readFileSync(pathC, "utf8"), "zzz ccc\n");
     const [target, point, newName, options] = provider.rename.mock.calls.at(-1).arguments;
     assert.equal(target, editorA);
     assert.notEqual(point, undefined);
@@ -300,26 +291,27 @@ describe("refactor", () => {
       ),
     });
 
-    const dialog = await invokeRename();
+    const { dialog, completed } = await invokeRename();
     assert.deepEqual(editorA.getSelectedBufferRange().serialize(), [
       [0, 8],
       [0, 11],
     ]);
     assert.equal(dialog.getQueryEditor().getText(), "prepared");
 
-    lumine.commands.dispatch(dialog.getElement(), "core:cancel");
-    await until(() => findDialog() === null, "the dialog to close");
+    await lumine.commands.dispatch(dialog.getElement(), "core:cancel");
+    await completed;
+    assert.equal(findDialog(), null);
   });
 
   it("shows nothing and raises no error when the provider resolves null", async (t) => {
     const provider = addProvider(t);
 
-    const dialog = await invokeRename();
+    const { dialog, completed } = await invokeRename();
     dialog.getQueryEditor().setText("zzz");
-    lumine.commands.dispatch(dialog.getElement(), "core:confirm");
+    await lumine.commands.dispatch(dialog.getElement(), "core:confirm");
+    await completed;
 
-    await until(() => provider.rename.mock.callCount() === 1, "the provider to be invoked");
-    await settle();
+    assert.equal(provider.rename.mock.callCount(), 1);
 
     assert.equal(editorA.getText(), "aaa bbb aaa\n");
     assert.equal(editorB.getText(), "xxx aaa\n");
@@ -340,20 +332,13 @@ describe("refactor", () => {
     };
     const fallbackDisposable = mainModule.consumeRefactor(accepting);
 
-    const dialog = await invokeRename();
+    const { dialog, completed } = await invokeRename();
     dialog.getQueryEditor().setText("zzz");
-    lumine.commands.dispatch(dialog.getElement(), "core:confirm");
+    await lumine.commands.dispatch(dialog.getElement(), "core:confirm");
+    await completed;
 
-    await until(() => editorA.getText() === "zzz bbb zzz\n", "the fallback provider to rename");
-    // The edits reach an unopened file too, which is loaded and saved rather
-    // than applied to a buffer. Waiting only on the open editor lets the spec
-    // end mid-save, and teardown then removes the directory out from under it
-    // -- the save fails, and the error notification it raises lands in
-    // whichever spec is running by then.
-    await until(
-      () => fs.readFileSync(pathC, "utf8") === "zzz ccc\n",
-      "the unopened file to finish saving",
-    );
+    assert.equal(editorA.getText(), "zzz bbb zzz\n");
+    assert.equal(fs.readFileSync(pathC, "utf8"), "zzz ccc\n");
     assert.ok(declining.rename.mock.callCount() > 0);
     assert.ok(accepting.rename.mock.callCount() > 0);
     fallbackDisposable.dispose();
@@ -377,12 +362,12 @@ describe("refactor", () => {
     };
     const fallbackDisposable = mainModule.consumeRefactor(fallback);
 
-    const dialog = await invokeRename();
+    const { dialog, completed } = await invokeRename();
     dialog.getQueryEditor().setText("zzz");
-    lumine.commands.dispatch(dialog.getElement(), "core:confirm");
+    await lumine.commands.dispatch(dialog.getElement(), "core:confirm");
+    await completed;
 
-    await until(() => aborting.rename.mock.callCount() === 1, "the provider to be invoked");
-    await settle();
+    assert.equal(aborting.rename.mock.callCount(), 1);
 
     // Aborting is the provider's final word: renaming again through another
     // provider would defeat the user declining it.
@@ -402,14 +387,12 @@ describe("refactor", () => {
       ),
     });
 
-    const dialog = await invokeRename();
+    const { dialog, completed } = await invokeRename();
     dialog.getQueryEditor().setText("zzz");
-    lumine.commands.dispatch(dialog.getElement(), "core:confirm");
+    await lumine.commands.dispatch(dialog.getElement(), "core:confirm");
+    await completed;
 
-    await until(
-      () => lumine.notifications.getNotifications().length === 1,
-      "the success notification to appear",
-    );
+    assert.equal(lumine.notifications.getNotifications().length, 1);
     assert.ok(provider.rename.mock.callCount() > 0);
     // The provider owns those edits; the buffers here are untouched by us.
     assert.equal(editorA.getText(), "aaa bbb aaa\n");
@@ -427,14 +410,12 @@ describe("refactor", () => {
       ),
     });
 
-    const dialog = await invokeRename();
+    const { dialog, completed } = await invokeRename();
     dialog.getQueryEditor().setText("zzz");
-    lumine.commands.dispatch(dialog.getElement(), "core:confirm");
+    await lumine.commands.dispatch(dialog.getElement(), "core:confirm");
+    await completed;
 
-    await until(
-      () => lumine.notifications.getNotifications().length === 1,
-      "the error notification to appear",
-    );
+    assert.equal(lumine.notifications.getNotifications().length, 1);
     const notification = lumine.notifications.getNotifications()[0];
     assert.equal(notification.getType(), "error");
     assert.equal(notification.getOptions().detail, "cannot rename this");
@@ -444,11 +425,11 @@ describe("refactor", () => {
   it("does not invoke the provider when the name is unchanged", async (t) => {
     const provider = addProvider(t);
 
-    const dialog = await invokeRename();
-    lumine.commands.dispatch(dialog.getElement(), "core:confirm");
+    const { dialog, completed } = await invokeRename();
+    await lumine.commands.dispatch(dialog.getElement(), "core:confirm");
+    await completed;
 
-    await until(() => findDialog() === null, "the dialog to close");
-    await settle();
+    assert.equal(findDialog(), null);
     assert.equal(provider.rename.mock.callCount(), 0);
   });
 
@@ -470,11 +451,8 @@ describe("refactor", () => {
   it("lists registered providers in a notification", async (t) => {
     addProvider(t);
 
-    lumine.commands.dispatch(lumine.views.getView(editorA), "refactor:list-providers");
-    await until(
-      () => lumine.notifications.getNotifications().length === 1,
-      "the provider list notification to appear",
-    );
+    await lumine.commands.dispatch(lumine.views.getView(editorA), "refactor:list-providers");
+    assert.equal(lumine.notifications.getNotifications().length, 1);
     const notification = lumine.notifications.getNotifications()[0];
     assert.equal(notification.getType(), "info");
     assert.ok(notification.getOptions().description.includes("refactor-spec-stub"));

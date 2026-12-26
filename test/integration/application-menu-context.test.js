@@ -84,8 +84,8 @@ describe("refactor application menu document context", () => {
     await lumine.commands.dispatch(button, "refactor:rename");
     assert.equal(lumine.commands.canDispatch(button, "refactor:rename"), false);
     assert.equal(main.commandEditor({ target: button, context }), null);
-    assert.ok(main.renameRequests.size === 0);
-    assert.ok(main.dialogs.size === 0);
+    assert.equal(main.renameRequests.size, 0);
+    assert.equal(main.dialogs.size, 0);
   });
   it("retains the active-editor fallback for programmatic requests without command context", async () => {
     await main.rename();

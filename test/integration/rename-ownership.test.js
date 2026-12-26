@@ -160,10 +160,7 @@ describe("refactor request ownership", () => {
     assert.equal(editor.getText(), "old text");
     assert.equal(fs.readFileSync(filePath, "utf8"), "old text");
     assert.equal(scan.mock.callCount(), 0);
-    assert.deepEqual(
-      lookup.mock.calls.map((call) => call.arguments),
-      [[filePath, { exact: true }]],
-    );
+    assert.deepEqual(globalThis.callArgs(lookup), [[filePath, { exact: true }]]);
     assert.equal(load.mock.callCount(), 0);
   });
 
@@ -524,20 +521,14 @@ describe("refactor request ownership", () => {
     const apply = require(path.join(packagePath, "lib/apply-edits"));
     const pending = apply.execute(edits().edits, { window: workspace.getMainWindow() });
     try {
-      assert.deepEqual(
-        TextBuffer.load.mock.calls.map((call) => call.arguments),
-        [[otherPath]],
-      );
+      assert.deepEqual(globalThis.callArgs(TextBuffer.load), [[otherPath]]);
       editor.destroy();
       assert.equal(sibling.getBuffer(), buffer);
       gate.resolve(loaded);
       const response = await pending;
       response.dispose();
 
-      assert.deepEqual(
-        lookup.mock.calls.map((call) => call.arguments),
-        [[buffer]],
-      );
+      assert.deepEqual(globalThis.callArgs(lookup), [[buffer]]);
       assert.equal(sibling.getText(), "new text");
       assert.equal(fs.readFileSync(otherPath, "utf8"), "new target");
     } finally {
