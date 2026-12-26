@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("rename prompts in editor windows", () => {
   // Analysis fixtures use a real grammar; None deliberately disables this package.
   beforeEach(async () => {
@@ -5,8 +7,7 @@ describe("rename prompts in editor windows", () => {
   });
 
   beforeEach(async () => {
-    jasmine.useRealClock();
-    jasmine.attachToDOM(lumine.workspace.getElement());
+    globalThis.attachToDOM(lumine.workspace.getElement());
     await lumine.packages.activatePackage("refactor");
   });
   afterEach(async () => {
@@ -34,13 +35,13 @@ describe("rename prompts in editor windows", () => {
     await conditionPromise(() => main.dialogs.get(extra)?.dialog.inputDialogHost.isVisible());
     const local = main.dialogs.get(workspace.getMainWindow()).dialog;
     const remote = main.dialogs.get(extra).dialog;
-    expect(local.inputDialogHost.isVisible()).toBe(true);
-    expect(remote.inputDialog.getElement().ownerDocument).toBe(extra.getDocument());
-    expect(local.inputDialog.getQuery()).toBe("alpha");
-    expect(remote.inputDialog.getQuery()).toBe("beta");
+    assert.equal(local.inputDialogHost.isVisible(), true);
+    assert.equal(remote.inputDialog.getElement().ownerDocument, extra.getDocument());
+    assert.equal(local.inputDialog.getQuery(), "alpha");
+    assert.equal(remote.inputDialog.getQuery(), "beta");
     remote.finish(null);
     await remotePending;
-    expect(local.inputDialogHost.isVisible()).toBe(true);
+    assert.equal(local.inputDialogHost.isVisible(), true);
     local.finish(null);
     await localPending;
     provider.dispose();

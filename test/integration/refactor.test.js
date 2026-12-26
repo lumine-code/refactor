@@ -1,10 +1,11 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
-const packageRoot = path.join(__dirname, "..");
+const packageRoot = path.join(__dirname, "../..");
 
-// Polls a real-clock condition; requires jasmine.useRealClock().
 async function until(predicate, description = "condition", timeout = 8000) {
   const start = Date.now();
   while (!predicate()) {
@@ -38,8 +39,7 @@ describe("refactor", () => {
   let editorB;
 
   beforeEach(async () => {
-    jasmine.useRealClock();
-    jasmine.attachToDOM(lumine.views.getView(lumine.workspace));
+    globalThis.attachToDOM(lumine.views.getView(lumine.workspace));
     lumine.notifications.clear();
 
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "refactor-spec-"));
@@ -71,24 +71,24 @@ describe("refactor", () => {
     await fs.promises.rm(tempDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   });
 
-  function addProvider(overrides = {}) {
+  function addProvider(t, overrides = {}) {
     const provider = {
       priority: 1,
       packageName: "refactor-spec-stub",
       get grammarScopes() {
         return [editorA.getGrammar().scopeName];
       },
-      rename: jasmine.createSpy("rename").and.resolveTo(null),
+      rename: t.mock.fn(async () => null),
       ...overrides,
     };
     providerDisposable = mainModule.consumeRefactor(provider);
     return provider;
   }
 
-  it("rejects oversized prepared symbol ranges before selection or text extraction", async () => {
+  it("rejects oversized prepared symbol ranges before selection or text extraction", async (t) => {
     editorA.setText("a".repeat(10000));
     const originalRange = editorA.getSelectedBufferRange();
-    const provider = addProvider({
+    const provider = addProvider(t, {
       prepareRename: async () => ({
         range: [
           [0, 0],
@@ -96,31 +96,40 @@ describe("refactor", () => {
         ],
       }),
     });
-    const measure = spyOn(editorA.getBuffer(), "getTextLengthInRange").and.callThrough();
-    const read = spyOn(editorA, "getTextInBufferRange").and.throwError("unbounded symbol read");
-    const prompt = spyOn(mainModule, "promptForName").and.resolveTo("new");
+    const measure = t.mock.method(editorA.getBuffer(), "getTextLengthInRange");
+    const read = t.mock.method(editorA, "getTextInBufferRange", () => {
+      throw new Error("unbounded symbol read");
+    });
+    const prompt = t.mock.method(mainModule, "promptForName", async () => "new");
     await mainModule.rename({ target: editorA.getElement() });
-    expect(measure).toHaveBeenCalled();
-    expect(read).not.toHaveBeenCalled();
-    expect(prompt).not.toHaveBeenCalled();
-    expect(provider.rename).not.toHaveBeenCalled();
-    expect(editorA.getSelectedBufferRange()).toEqual(originalRange);
-    expect(lumine.notifications.getNotifications().at(-1).getDetail()).toContain("4096");
+    assert.ok(measure.mock.callCount() > 0);
+    assert.equal(read.mock.callCount(), 0);
+    assert.equal(prompt.mock.callCount(), 0);
+    assert.equal(provider.rename.mock.callCount(), 0);
+    assert.deepEqual(editorA.getSelectedBufferRange(), originalRange);
+    assert.ok(lumine.notifications.getNotifications().at(-1).getDetail().includes("4096"));
   });
 
-  it("defers reading the source for a prepared placeholder until a replacement is submitted", async () => {
-    const provider = addProvider({ prepareRename: async () => ({ placeholder: "suggested" }) });
-    const read = spyOn(editorA, "getTextInBufferRange").and.callThrough();
-    const prompt = spyOn(mainModule, "promptForName").and.returnValues(
-      Promise.resolve(null),
-      Promise.resolve("aaa"),
+  it("defers reading the source for a prepared placeholder until a replacement is submitted", async (t) => {
+    const provider = addProvider(t, { prepareRename: async () => ({ placeholder: "suggested" }) });
+    const read = t.mock.method(editorA, "getTextInBufferRange");
+    const prompt = t.mock.method(
+      mainModule,
+      "promptForName",
+      (
+        (values) => () =>
+          values.shift()
+      )([Promise.resolve(null), Promise.resolve("aaa")]),
     );
     await mainModule.rename({ target: editorA.getElement() });
-    expect(read).not.toHaveBeenCalled();
+    assert.equal(read.mock.callCount(), 0);
     await mainModule.rename({ target: editorA.getElement() });
-    expect(prompt.calls.allArgs().map(([name]) => name)).toEqual(["suggested", "suggested"]);
-    expect(read).toHaveBeenCalledTimes(1);
-    expect(provider.rename).not.toHaveBeenCalled();
+    assert.deepEqual(
+      prompt.mock.calls.map((call) => call.arguments).map(([name]) => name),
+      ["suggested", "suggested"],
+    );
+    assert.equal(read.mock.callCount(), 1);
+    assert.equal(provider.rename.mock.callCount(), 0);
   });
 
   function resultFor(newName) {
@@ -188,16 +197,14 @@ describe("refactor", () => {
     return findDialog();
   }
 
-  it("renames across open buffers and unopened files, one undo step per buffer", async () => {
-    const provider = addProvider({
-      rename: jasmine
-        .createSpy("rename")
-        .and.callFake(async (_editor, _position, newName) => resultFor(newName)),
+  it("renames across open buffers and unopened files, one undo step per buffer", async (t) => {
+    const provider = addProvider(t, {
+      rename: t.mock.fn(async (_editor, _position, newName) => resultFor(newName)),
     });
 
     const dialog = await invokeRename();
     // The dialog is prefilled with the word under the cursor.
-    expect(dialog.getQueryEditor().getText()).toBe("aaa");
+    assert.equal(dialog.getQueryEditor().getText(), "aaa");
 
     dialog.getQueryEditor().setText("zzz");
     lumine.commands.dispatch(dialog.getElement(), "core:confirm");
@@ -208,25 +215,25 @@ describe("refactor", () => {
       () => fs.readFileSync(pathC, "utf8") === "zzz ccc\n",
       "the unopened file to be renamed and saved",
     );
-    const [target, point, newName, options] = provider.rename.calls.mostRecent().args;
-    expect(target).toBe(editorA);
-    expect(point).toBeDefined();
-    expect(newName).toBe("zzz");
-    expect(typeof options.signal.aborted).toBe("boolean");
-    expect(findDialog()).toBeNull();
+    const [target, point, newName, options] = provider.rename.mock.calls.at(-1).arguments;
+    assert.equal(target, editorA);
+    assert.notEqual(point, undefined);
+    assert.equal(newName, "zzz");
+    assert.equal(typeof options.signal.aborted, "boolean");
+    assert.equal(findDialog(), null);
 
     // Open buffers are not saved by default.
-    expect(editorA.getFileState()).toBe("modified");
-    expect(editorB.getFileState()).toBe("modified");
+    assert.equal(editorA.getFileState(), "modified");
+    assert.equal(editorB.getFileState(), "modified");
 
     // The edits in each buffer are grouped into a single undo step.
     editorA.undo();
-    expect(editorA.getText()).toBe("aaa bbb aaa\n");
+    assert.equal(editorA.getText(), "aaa bbb aaa\n");
     editorB.undo();
-    expect(editorB.getText()).toBe("xxx aaa\n");
+    assert.equal(editorB.getText(), "xxx aaa\n");
   });
 
-  it("applies ordered edits against each preceding batch and saves closed files", async () => {
+  it("applies ordered edits against each preceding batch and saves closed files", async (t) => {
     const edit = (oldRange, newText) => ({ oldRange, newText });
     const batches = [
       [
@@ -255,7 +262,7 @@ describe("refactor", () => {
         ),
       ],
     ];
-    addProvider({
+    addProvider(t, {
       rename: async () => ({
         edits: new Map(),
         orderedEdits: new Map([
@@ -264,69 +271,72 @@ describe("refactor", () => {
         ]),
       }),
     });
-    spyOn(mainModule, "promptForName").and.resolveTo("renamed");
+    t.mock.method(mainModule, "promptForName", async () => "renamed");
 
     await mainModule.rename({ target: editorA.getElement() });
 
-    expect(editorA.getText()).toBe("// a\n// b\nrenamed bbb aaa\n");
-    expect(fs.readFileSync(pathC, "utf8")).toBe("// a\n// b\nrenamed ccc\n");
-    expect(lumine.workspace.getTextEditors().some((editor) => editor.getPath() === pathC)).toBe(
+    assert.equal(editorA.getText(), "// a\n// b\nrenamed bbb aaa\n");
+    assert.equal(fs.readFileSync(pathC, "utf8"), "// a\n// b\nrenamed ccc\n");
+    assert.equal(
+      lumine.workspace.getTextEditors().some((editor) => editor.getPath() === pathC),
       false,
     );
     editorA.undo();
-    expect(editorA.getText()).toBe("aaa bbb aaa\n");
+    assert.equal(editorA.getText(), "aaa bbb aaa\n");
   });
 
-  it("uses prepareRename to pre-select the symbol and prefill the placeholder", async () => {
-    addProvider({
-      prepareRename: jasmine.createSpy("prepareRename").and.resolveTo({
-        range: [
-          [0, 8],
-          [0, 11],
-        ],
-        placeholder: "prepared",
-      }),
+  it("uses prepareRename to pre-select the symbol and prefill the placeholder", async (t) => {
+    addProvider(t, {
+      prepareRename: t.mock.fn(
+        ((value) => () => {
+          return Promise.resolve(value);
+        })({
+          range: [
+            [0, 8],
+            [0, 11],
+          ],
+          placeholder: "prepared",
+        }),
+      ),
     });
 
     const dialog = await invokeRename();
-    expect(editorA.getSelectedBufferRange().serialize()).toEqual([
+    assert.deepEqual(editorA.getSelectedBufferRange().serialize(), [
       [0, 8],
       [0, 11],
     ]);
-    expect(dialog.getQueryEditor().getText()).toBe("prepared");
+    assert.equal(dialog.getQueryEditor().getText(), "prepared");
 
     lumine.commands.dispatch(dialog.getElement(), "core:cancel");
     await until(() => findDialog() === null, "the dialog to close");
   });
 
-  it("shows nothing and raises no error when the provider resolves null", async () => {
-    const provider = addProvider();
+  it("shows nothing and raises no error when the provider resolves null", async (t) => {
+    const provider = addProvider(t);
 
     const dialog = await invokeRename();
     dialog.getQueryEditor().setText("zzz");
     lumine.commands.dispatch(dialog.getElement(), "core:confirm");
 
-    await until(() => provider.rename.calls.count() === 1, "the provider to be invoked");
+    await until(() => provider.rename.mock.callCount() === 1, "the provider to be invoked");
     await settle();
 
-    expect(editorA.getText()).toBe("aaa bbb aaa\n");
-    expect(editorB.getText()).toBe("xxx aaa\n");
-    expect(fs.readFileSync(pathC, "utf8")).toBe("aaa ccc\n");
-    expect(notificationSummaries()).toEqual([]);
-    expect(findDialog()).toBeNull();
+    assert.equal(editorA.getText(), "aaa bbb aaa\n");
+    assert.equal(editorB.getText(), "xxx aaa\n");
+    assert.equal(fs.readFileSync(pathC, "utf8"), "aaa ccc\n");
+    assert.deepEqual(notificationSummaries(), []);
+    assert.equal(findDialog(), null);
   });
 
-  it("falls through to the next provider when the first one declines", async () => {
-    const declining = addProvider();
+  it("falls through to the next provider when the first one declines", async (t) => {
+    const declining = addProvider(t);
     const accepting = {
       priority: 0,
       packageName: "refactor-spec-fallback",
       get grammarScopes() {
         return [editorA.getGrammar().scopeName];
       },
-      rename: jasmine
-        .createSpy("rename")
-        .and.callFake(async (_editor, _position, newName) => resultFor(newName)),
+      rename: t.mock.fn(async (_editor, _position, newName) => resultFor(newName)),
     };
     const fallbackDisposable = mainModule.consumeRefactor(accepting);
 
@@ -344,14 +354,18 @@ describe("refactor", () => {
       () => fs.readFileSync(pathC, "utf8") === "zzz ccc\n",
       "the unopened file to finish saving",
     );
-    expect(declining.rename).toHaveBeenCalled();
-    expect(accepting.rename).toHaveBeenCalled();
+    assert.ok(declining.rename.mock.callCount() > 0);
+    assert.ok(accepting.rename.mock.callCount() > 0);
     fallbackDisposable.dispose();
   });
 
-  it("stops without falling through when the provider aborts applying", async () => {
-    const aborting = addProvider({
-      rename: jasmine.createSpy("rename").and.resolveTo({ outcome: "aborted" }),
+  it("stops without falling through when the provider aborts applying", async (t) => {
+    const aborting = addProvider(t, {
+      rename: t.mock.fn(
+        ((value) => () => {
+          return Promise.resolve(value);
+        })({ outcome: "aborted" }),
+      ),
     });
     const fallback = {
       priority: 0,
@@ -359,9 +373,7 @@ describe("refactor", () => {
       get grammarScopes() {
         return [editorA.getGrammar().scopeName];
       },
-      rename: jasmine
-        .createSpy("rename")
-        .and.callFake(async (_editor, _position, newName) => resultFor(newName)),
+      rename: t.mock.fn(async (_editor, _position, newName) => resultFor(newName)),
     };
     const fallbackDisposable = mainModule.consumeRefactor(fallback);
 
@@ -369,23 +381,25 @@ describe("refactor", () => {
     dialog.getQueryEditor().setText("zzz");
     lumine.commands.dispatch(dialog.getElement(), "core:confirm");
 
-    await until(() => aborting.rename.calls.count() === 1, "the provider to be invoked");
+    await until(() => aborting.rename.mock.callCount() === 1, "the provider to be invoked");
     await settle();
 
     // Aborting is the provider's final word: renaming again through another
     // provider would defeat the user declining it.
-    expect(fallback.rename).not.toHaveBeenCalled();
-    expect(editorA.getText()).toBe("aaa bbb aaa\n");
-    expect(notificationSummaries()).toEqual([]);
+    assert.equal(fallback.rename.mock.callCount(), 0);
+    assert.equal(editorA.getText(), "aaa bbb aaa\n");
+    assert.deepEqual(notificationSummaries(), []);
     fallbackDisposable.dispose();
   });
 
-  it("applies nothing itself when the provider already applied the edit", async () => {
+  it("applies nothing itself when the provider already applied the edit", async (t) => {
     lumine.config.set("refactor.offerUndoNotification", true);
-    const provider = addProvider({
-      rename: jasmine
-        .createSpy("rename")
-        .and.resolveTo({ outcome: "applied", paths: [pathA, pathB] }),
+    const provider = addProvider(t, {
+      rename: t.mock.fn(
+        ((value) => () => {
+          return Promise.resolve(value);
+        })({ outcome: "applied", paths: [pathA, pathB] }),
+      ),
     });
 
     const dialog = await invokeRename();
@@ -396,17 +410,21 @@ describe("refactor", () => {
       () => lumine.notifications.getNotifications().length === 1,
       "the success notification to appear",
     );
-    expect(provider.rename).toHaveBeenCalled();
+    assert.ok(provider.rename.mock.callCount() > 0);
     // The provider owns those edits; the buffers here are untouched by us.
-    expect(editorA.getText()).toBe("aaa bbb aaa\n");
+    assert.equal(editorA.getText(), "aaa bbb aaa\n");
     const notification = lumine.notifications.getNotifications()[0];
-    expect(notification.getType()).toBe("success");
-    expect(notification.getOptions().description).toContain("2 files");
+    assert.equal(notification.getType(), "success");
+    assert.ok(notification.getOptions().description.includes("2 files"));
   });
 
-  it("reports a provider error as a notification", async () => {
-    addProvider({
-      rename: jasmine.createSpy("rename").and.rejectWith(new Error("cannot rename this")),
+  it("reports a provider error as a notification", async (t) => {
+    addProvider(t, {
+      rename: t.mock.fn(
+        ((value) => () => {
+          return Promise.reject(value);
+        })(new Error("cannot rename this")),
+      ),
     });
 
     const dialog = await invokeRename();
@@ -418,38 +436,39 @@ describe("refactor", () => {
       "the error notification to appear",
     );
     const notification = lumine.notifications.getNotifications()[0];
-    expect(notification.getType()).toBe("error");
-    expect(notification.getOptions().detail).toBe("cannot rename this");
-    expect(editorA.getText()).toBe("aaa bbb aaa\n");
+    assert.equal(notification.getType(), "error");
+    assert.equal(notification.getOptions().detail, "cannot rename this");
+    assert.equal(editorA.getText(), "aaa bbb aaa\n");
   });
 
-  it("does not invoke the provider when the name is unchanged", async () => {
-    const provider = addProvider();
+  it("does not invoke the provider when the name is unchanged", async (t) => {
+    const provider = addProvider(t);
 
     const dialog = await invokeRename();
     lumine.commands.dispatch(dialog.getElement(), "core:confirm");
 
     await until(() => findDialog() === null, "the dialog to close");
     await settle();
-    expect(provider.rename).not.toHaveBeenCalled();
+    assert.equal(provider.rename.mock.callCount(), 0);
   });
 
-  it("shows an error notification when no provider covers the grammar", async () => {
-    addProvider({
+  it("shows an error notification when no provider covers the grammar", async (t) => {
+    addProvider(t, {
       get grammarScopes() {
         return ["source.some-other-language"];
       },
     });
 
     lumine.commands.dispatch(lumine.views.getView(editorA), "refactor:rename");
-    expect(lumine.commands.canDispatch(lumine.views.getView(editorA), "refactor:rename")).toBe(
+    assert.equal(
+      lumine.commands.canDispatch(lumine.views.getView(editorA), "refactor:rename"),
       false,
     );
-    expect(lumine.notifications.getNotifications()).toEqual([]);
+    assert.deepEqual(lumine.notifications.getNotifications(), []);
   });
 
-  it("lists registered providers in a notification", async () => {
-    addProvider();
+  it("lists registered providers in a notification", async (t) => {
+    addProvider(t);
 
     lumine.commands.dispatch(lumine.views.getView(editorA), "refactor:list-providers");
     await until(
@@ -457,7 +476,7 @@ describe("refactor", () => {
       "the provider list notification to appear",
     );
     const notification = lumine.notifications.getNotifications()[0];
-    expect(notification.getType()).toBe("info");
-    expect(notification.getOptions().description).toContain("refactor-spec-stub");
+    assert.equal(notification.getType(), "info");
+    assert.ok(notification.getOptions().description.includes("refactor-spec-stub"));
   });
 });

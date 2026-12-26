@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("refactor initialization teardown", () => {
   let pack;
 
@@ -7,8 +9,8 @@ describe("refactor initialization teardown", () => {
     pack = lumine.packages.loadPackage("refactor");
     if (pack.loadError) throw pack.loadError;
     pack.initializeForExternalUse("deserialization before activation");
-    expect(pack.mainInitialized).toBe(true);
-    expect(pack.mainActivationStarted).toBe(false);
+    assert.equal(pack.mainInitialized, true);
+    assert.equal(pack.mainActivationStarted, false);
   });
 
   afterEach(async () => {
@@ -18,17 +20,15 @@ describe("refactor initialization teardown", () => {
 
   it("deactivates an initialized package without activating its UI", async () => {
     const scope = pack.lifecycleContext.subscriptions;
-    await expectAsync(pack.deactivate()).toBeResolved();
-    expect(scope.disposed).toBe(true);
-    expect(pack.mainInitialized).toBe(false);
+    await assert.doesNotReject(pack.deactivate());
+    assert.equal(scope.disposed, true);
+    assert.equal(pack.mainInitialized, false);
   });
 
   it("unloads an initialized package and releases its lifecycle scope", async () => {
     const scope = pack.lifecycleContext.subscriptions;
-    await expectAsync(
-      lumine.packages.unloadPackage("refactor", { serialize: false }),
-    ).toBeResolved();
-    expect(scope.disposed).toBe(true);
-    expect(lumine.packages.getLoadedPackage("refactor")).toBeUndefined();
+    await assert.doesNotReject(lumine.packages.unloadPackage("refactor", { serialize: false }));
+    assert.equal(scope.disposed, true);
+    assert.equal(lumine.packages.getLoadedPackage("refactor"), undefined);
   });
 });

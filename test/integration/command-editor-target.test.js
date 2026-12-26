@@ -1,12 +1,15 @@
+const { beforeEach, describe, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
-beforeEach(() => {
+beforeEach((t) => {
   for (const method of ["openExternal", "openPath", "showItemInFolder", "openApplication"])
-    if (!jasmine.isSpy(lumine.shell[method])) spyOn(lumine.shell, method).and.resolveTo();
-  if (!jasmine.isSpy(lumine.application.openWindow))
-    spyOn(lumine.application, "openWindow").and.resolveTo();
+    if (!(typeof lumine.shell[method]?.mock?.callCount === "function"))
+      t.mock.method(lumine.shell, method, async () => {});
+  if (!(typeof lumine.application.openWindow?.mock?.callCount === "function"))
+    t.mock.method(lumine.application, "openWindow", async () => {});
 });
 
 describe("Refactor command editor targets", () => {
@@ -16,15 +19,14 @@ describe("Refactor command editor targets", () => {
   });
 
   let main, first, second, third, firstPane, scratch, temporary, lease, provider;
-  beforeEach(async () => {
-    jasmine.useRealClock();
+  beforeEach(async (t) => {
     if (lumine.packages.isPackageLoaded("refactor"))
       await lumine.packages.unloadPackage("refactor");
     temporary = fs.realpathSync.native(os.tmpdir());
     scratch = fs.realpathSync.native(fs.mkdtempSync(path.join(temporary, "refactor-target-")));
     for (const name of ["first.txt", "second.txt", "third.txt"])
       fs.writeFileSync(path.join(scratch, name), "alpha\n");
-    jasmine.attachToDOM(lumine.workspace.getElement());
+    globalThis.attachToDOM(lumine.workspace.getElement());
     first = await lumine.workspace.open(path.join(scratch, "first.txt"));
     firstPane = lumine.workspace.paneForItem(first);
     firstPane.splitRight();
@@ -34,24 +36,22 @@ describe("Refactor command editor targets", () => {
     main = (await lumine.packages.activatePackage("refactor")).mainModule;
     provider = {
       grammarScopes: [first.getGrammar().scopeName],
-      rename: jasmine
-        .createSpy("rename accepted editor")
-        .and.callFake(async (editor, _position, name) => ({
-          edits: new Map([
+      rename: t.mock.fn(async (editor, _position, name) => ({
+        edits: new Map([
+          [
+            editor.getPath(),
             [
-              editor.getPath(),
-              [
-                {
-                  oldRange: [
-                    [0, 0],
-                    [0, 5],
-                  ],
-                  newText: name,
-                },
-              ],
+              {
+                oldRange: [
+                  [0, 0],
+                  [0, 5],
+                ],
+                newText: name,
+              },
             ],
-          ]),
-        })),
+          ],
+        ]),
+      })),
     };
   });
   afterEach(async () => {
@@ -83,18 +83,18 @@ describe("Refactor command editor targets", () => {
   }
   it("renames the inactive split editor that invoked the command", async () => {
     provide();
-    expect(lumine.workspace.getActiveTextEditor()).toBe(first);
+    assert.equal(lumine.workspace.getActiveTextEditor(), first);
     await rename(second);
-    expect(provider.rename.calls.mostRecent().args[0]).toBe(second);
-    expect(second.getText()).toBe("omega\n");
-    expect(first.getText()).toBe("alpha\n");
+    assert.equal(provider.rename.mock.calls.at(-1).arguments[0], second);
+    assert.equal(second.getText(), "omega\n");
+    assert.equal(first.getText(), "alpha\n");
   });
   it("keeps ordinary active-editor renaming", async () => {
     provide();
     await rename(first);
-    expect(provider.rename.calls.mostRecent().args[0]).toBe(first);
-    expect(first.getText()).toBe("omega\n");
-    expect(second.getText()).toBe("alpha\n");
+    assert.equal(provider.rename.mock.calls.at(-1).arguments[0], first);
+    assert.equal(first.getText(), "omega\n");
+    assert.equal(second.getText(), "alpha\n");
   });
   it("renames the active document when invoked from another focused surface", async () => {
     provide();
@@ -103,29 +103,32 @@ describe("Refactor command editor targets", () => {
     try {
       button.focus();
       await rename({ getElement: () => button });
-      expect(provider.rename.calls.mostRecent().args[0]).toBe(first);
-      expect(first.getText()).toBe("omega\n");
+      assert.equal(provider.rename.mock.calls.at(-1).arguments[0], first);
+      assert.equal(first.getText(), "omega\n");
     } finally {
       button.remove();
     }
   });
-  it("disables a menu rename with multiple cursors", async () => {
+  it("disables a menu rename with multiple cursors", async (t) => {
     provide();
     const target = first.getElement();
-    expect(lumine.commands.canDispatch(target, "refactor:rename")).toBe(true);
+    assert.equal(lumine.commands.canDispatch(target, "refactor:rename"), true);
     first.addCursorAtBufferPosition([0, 4]);
-    const snapshots = spyOn(first, "getSelections").and.callThrough();
-    const warn = spyOn(lumine.notifications, "addWarning");
+    const snapshots = t.mock.method(first, "getSelections");
+    const warn = t.mock.method(lumine.notifications, "addWarning", () => {});
     await lumine.commands.dispatch(lumine.workspace.getElement(), "refactor:rename");
-    expect(lumine.commands.canDispatch(target, "refactor:rename")).toBe(false);
-    expect(warn).not.toHaveBeenCalled();
+    assert.equal(lumine.commands.canDispatch(target, "refactor:rename"), false);
+    assert.equal(warn.mock.callCount(), 0);
 
-    const abortKeyBinding = jasmine.createSpy("abort rename shortcut");
+    const abortKeyBinding = t.mock.fn();
     await main.rename({ target, abortKeyBinding });
-    expect(abortKeyBinding).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledOnceWith("Rename requires a single cursor or selection.");
-    expect(snapshots).not.toHaveBeenCalled();
-    expect(provider.rename).not.toHaveBeenCalled();
+    assert.equal(abortKeyBinding.mock.callCount(), 1);
+    assert.deepEqual(
+      warn.mock.calls.map((call) => call.arguments),
+      [["Rename requires a single cursor or selection."]],
+    );
+    assert.equal(snapshots.mock.callCount(), 0);
+    assert.equal(provider.rename.mock.callCount(), 0);
   });
   it("retires an unconfirmed request when another unrelated editor becomes active", async () => {
     let finish;
@@ -145,9 +148,9 @@ describe("Refactor command editor targets", () => {
       placeholder: "alpha",
     });
     await pending;
-    expect(main.dialog?.inputDialogHost.isVisible() ?? false).toBe(false);
-    expect(provider.rename).not.toHaveBeenCalled();
-    expect(first.getText()).toBe("alpha\n");
-    expect(second.getText()).toBe("alpha\n");
+    assert.equal(main.dialog?.inputDialogHost.isVisible() ?? false, false);
+    assert.equal(provider.rename.mock.callCount(), 0);
+    assert.equal(first.getText(), "alpha\n");
+    assert.equal(second.getText(), "alpha\n");
   });
 });

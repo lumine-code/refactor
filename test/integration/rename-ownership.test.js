@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -24,10 +26,10 @@ describe("refactor request ownership", () => {
     for (let turn = 0; turn < 15; turn++) await Promise.resolve();
   }
 
-  function provide(overrides = {}) {
+  function provide(t, overrides = {}) {
     const provider = {
       grammarScopes: [editor.getGrammar().scopeName],
-      rename: jasmine.createSpy("rename").and.resolveTo(null),
+      rename: t.mock.fn(async () => null),
       ...overrides,
     };
     const edge = lumine.packages.serviceHub.provide("refactor.provider", "1.0.0", provider);
@@ -73,13 +75,12 @@ describe("refactor request ownership", () => {
     const dialog = mainModule.dialog.inputDialog;
     dialog.getQueryEditor().setText("new");
     lumine.commands.dispatch(dialog.getElement(), "core:confirm");
-    await conditionPromise(() => provider.rename.calls.count() === 1);
+    await conditionPromise(() => provider.rename.mock.callCount() === 1);
     return { pending };
   }
 
   beforeEach(async () => {
-    jasmine.useRealClock();
-    jasmine.attachToDOM(lumine.views.getView(lumine.workspace));
+    globalThis.attachToDOM(lumine.views.getView(lumine.workspace));
     const pack = await lumine.packages.activatePackage("refactor");
     mainModule = pack.mainModule;
     packagePath = pack.path;
@@ -108,32 +109,30 @@ describe("refactor request ownership", () => {
     fs.rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   });
 
-  it("retires an in-flight rename when the source becomes read-only", async () => {
+  it("retires an in-flight rename when the source becomes read-only", async (t) => {
     const response = deferred();
-    const { provider } = provide({
-      rename: jasmine.createSpy("rename readonly wait").and.returnValue(response.promise),
+    const { provider } = provide(t, {
+      rename: t.mock.fn(() => response.promise),
     });
     const { pending } = await confirm(provider);
     editor.setReadOnly(true);
     response.resolve(edits());
     await pending;
-    expect(editor.getText()).toBe("old text");
-    expect(fs.readFileSync(otherPath, "utf8")).toBe("old target");
+    assert.equal(editor.getText(), "old text");
+    assert.equal(fs.readFileSync(otherPath, "utf8"), "old target");
   });
 
   it("rejects an entire edit set before changing any read-only target", async () => {
     const other = await lumine.workspace.open(otherPath);
     other.setReadOnly(true);
     const apply = require(path.join(packagePath, "lib/apply-edits"));
-    await expectAsync(apply.execute(edits().edits)).toBeRejectedWith(
-      jasmine.objectContaining({ name: "AbortError" }),
-    );
-    expect(editor.getText()).toBe("old text");
-    expect(other.getText()).toBe("old target");
-    expect(fs.readFileSync(otherPath, "utf8")).toBe("old target");
+    await assert.rejects(apply.execute(edits().edits), { name: "AbortError" });
+    assert.equal(editor.getText(), "old text");
+    assert.equal(other.getText(), "old target");
+    assert.equal(fs.readFileSync(otherPath, "utf8"), "old target");
   });
 
-  it("keeps distinct drafts for one path separate and uses the invoking buffer for its own edit", async () => {
+  it("keeps distinct drafts for one path separate and uses the invoking buffer for its own edit", async (t) => {
     const workspace = lumine.workspace;
     const secondWindow = await workspace.openEditorWindow({ show: false });
     const draft = workspace.buildTextEditor({
@@ -142,14 +141,14 @@ describe("refactor request ownership", () => {
     secondWindow.getEditorContainer().getActivePane().addItem(draft);
     const apply = require(path.join(packagePath, "lib/apply-edits"));
     const fileEdits = new Map([[filePath, edits().edits.get(filePath)]]);
-    const scan = spyOn(workspace, "getTextEditors").and.callThrough();
-    const lookup = spyOn(workspace, "getTextEditorsForPath").and.callThrough();
-    const load = spyOn(TextBuffer, "load").and.callThrough();
+    const scan = t.mock.method(workspace, "getTextEditors");
+    const lookup = t.mock.method(workspace, "getTextEditorsForPath");
+    const load = t.mock.method(TextBuffer, "load");
 
     const ordinary = await apply.execute(fileEdits, { window: secondWindow });
     try {
-      expect(editor.getText()).toBe("new text");
-      expect(draft.getText()).toBe("old remote draft");
+      assert.equal(editor.getText(), "new text");
+      assert.equal(draft.getText(), "old remote draft");
       await ordinary.revert();
     } finally {
       ordinary.dispose();
@@ -157,18 +156,21 @@ describe("refactor request ownership", () => {
 
     const invoked = await apply.execute(fileEdits, { sourceEditor: draft, window: secondWindow });
     invoked.dispose();
-    expect(draft.getText()).toBe("new remote draft");
-    expect(editor.getText()).toBe("old text");
-    expect(fs.readFileSync(filePath, "utf8")).toBe("old text");
-    expect(scan).not.toHaveBeenCalled();
-    expect(lookup).toHaveBeenCalledOnceWith(filePath, { exact: true });
-    expect(load).not.toHaveBeenCalled();
+    assert.equal(draft.getText(), "new remote draft");
+    assert.equal(editor.getText(), "old text");
+    assert.equal(fs.readFileSync(filePath, "utf8"), "old text");
+    assert.equal(scan.mock.callCount(), 0);
+    assert.deepEqual(
+      lookup.mock.calls.map((call) => call.arguments),
+      [[filePath, { exact: true }]],
+    );
+    assert.equal(load.mock.callCount(), 0);
   });
 
-  it("does not recreate a prompt when preparation completes after deactivation", async () => {
+  it("does not recreate a prompt when preparation completes after deactivation", async (t) => {
     const prepared = deferred();
-    provide({ prepareRename: () => prepared.promise });
-    spyOn(mainModule, "promptForName").and.callThrough();
+    provide(t, { prepareRename: () => prepared.promise });
+    t.mock.method(mainModule, "promptForName");
     const pending = mainModule.rename();
     await lumine.packages.deactivatePackage("refactor");
     prepared.resolve({
@@ -179,13 +181,13 @@ describe("refactor request ownership", () => {
       placeholder: "old",
     });
     await flush();
-    expect(mainModule.promptForName).not.toHaveBeenCalled();
+    assert.equal(mainModule.promptForName.mock.callCount(), 0);
     mainModule.dialog?.finish(null);
     await pending;
   });
 
-  it("settles a pending prompt when its package is deactivated", async () => {
-    provide();
+  it("settles a pending prompt when its package is deactivated", async (t) => {
+    provide(t);
     let settled = false;
     const pending = mainModule.rename().then(() => {
       settled = true;
@@ -194,13 +196,13 @@ describe("refactor request ownership", () => {
     const oldDialog = mainModule.dialog;
     await lumine.packages.deactivatePackage("refactor");
     await flush();
-    expect(settled).toBe(true);
+    assert.equal(settled, true);
     oldDialog.finish(null);
     await pending;
   });
 
-  it("settles a superseded prompt without hiding or changing the newer prompt", async () => {
-    provide();
+  it("settles a superseded prompt without hiding or changing the newer prompt", async (t) => {
+    provide(t);
     let settled = false;
     const first = mainModule.rename().then(() => {
       settled = true;
@@ -210,18 +212,18 @@ describe("refactor request ownership", () => {
     editor.setCursorBufferPosition([0, 5]);
     const second = mainModule.rename();
     await flush();
-    expect(settled).toBe(true);
-    expect(mainModule.dialog.inputDialogHost.isVisible()).toBe(true);
-    expect(mainModule.dialog.inputDialog.getQuery()).toBe("text");
+    assert.equal(settled, true);
+    assert.equal(mainModule.dialog.inputDialogHost.isVisible(), true);
+    assert.equal(mainModule.dialog.inputDialog.getQuery(), "text");
     oldResolve?.(null);
     mainModule.dialog.finish(null);
     await Promise.all([first, second]);
   });
 
-  it("does not retire a newer activation's reused provider when an old manual lease is disposed", async () => {
+  it("does not retire a newer activation's reused provider when an old manual lease is disposed", async (t) => {
     const provider = {
       grammarScopes: [editor.getGrammar().scopeName],
-      rename: jasmine.createSpy("rename").and.resolveTo(null),
+      rename: t.mock.fn(async () => null),
     };
     const oldLease = mainModule.consumeRefactor(provider);
     await lumine.packages.deactivatePackage("refactor");
@@ -232,67 +234,67 @@ describe("refactor request ownership", () => {
     await conditionPromise(() => mainModule.dialog?.inputDialogHost.isVisible());
     const request = mainModule.renameRequest;
     oldLease.dispose();
-    expect(mainModule.providers).toContain(provider);
-    expect(mainModule.renameRequest).toBe(request);
-    expect(mainModule.dialog.inputDialogHost.isVisible()).toBe(true);
+    assert.ok(mainModule.providers.includes(provider));
+    assert.equal(mainModule.renameRequest, request);
+    assert.equal(mainModule.dialog.inputDialogHost.isVisible(), true);
     mainModule.dialog.finish(null);
     await pending;
   });
 
-  it("ignores a provider edit result returned after deactivation", async () => {
+  it("ignores a provider edit result returned after deactivation", async (t) => {
     const result = deferred();
-    const { provider } = provide({
-      rename: jasmine.createSpy("rename").and.returnValue(result.promise),
+    const { provider } = provide(t, {
+      rename: t.mock.fn(() => result.promise),
     });
     const { pending } = await confirm(provider);
     await lumine.packages.deactivatePackage("refactor");
     result.resolve(edits());
     await pending;
-    expect(editor.getText()).toBe("old text");
-    expect(fs.readFileSync(otherPath, "utf8")).toBe("old target");
+    assert.equal(editor.getText(), "old text");
+    assert.equal(fs.readFileSync(otherPath, "utf8"), "old target");
   });
 
-  it("does not overwrite source text edited while a provider response is pending", async () => {
+  it("does not overwrite source text edited while a provider response is pending", async (t) => {
     const result = deferred();
-    const { provider } = provide({
-      rename: jasmine.createSpy("rename").and.returnValue(result.promise),
+    const { provider } = provide(t, {
+      rename: t.mock.fn(() => result.promise),
     });
     const { pending } = await confirm(provider);
     editor.setText("User changed the text");
     result.resolve(edits());
     await pending;
-    expect(editor.getText()).toBe("User changed the text");
-    expect(fs.readFileSync(otherPath, "utf8")).toBe("old target");
+    assert.equal(editor.getText(), "User changed the text");
+    assert.equal(fs.readFileSync(otherPath, "utf8"), "old target");
   });
 
-  it("rejects a withdrawn provider's pending edit result", async () => {
+  it("rejects a withdrawn provider's pending edit result", async (t) => {
     const result = deferred();
-    const dispose = jasmine.createSpy("dispose");
-    const { provider, edge } = provide({
-      rename: jasmine.createSpy("rename").and.returnValue(result.promise),
+    const dispose = t.mock.fn();
+    const { provider, edge } = provide(t, {
+      rename: t.mock.fn(() => result.promise),
     });
     const { pending } = await confirm(provider);
     edge.dispose();
     result.resolve({ ...edits(), dispose });
     await pending;
-    expect(dispose).toHaveBeenCalledTimes(1);
-    expect(editor.getText()).toBe("old text");
-    expect(fs.readFileSync(otherPath, "utf8")).toBe("old target");
+    assert.equal(dispose.mock.callCount(), 1);
+    assert.equal(editor.getText(), "old text");
+    assert.equal(fs.readFileSync(otherPath, "utf8"), "old target");
   });
 
-  it("releases the result once when a provider retires between resolution and delivery", async () => {
+  it("releases the result once when a provider retires between resolution and delivery", async (t) => {
     const result = deferred();
-    const dispose = jasmine.createSpy("dispose");
-    const { provider, edge } = provide({
-      rename: jasmine.createSpy("rename").and.returnValue(result.promise),
+    const dispose = t.mock.fn();
+    const { provider, edge } = provide(t, {
+      rename: t.mock.fn(() => result.promise),
     });
     const { pending } = await confirm(provider);
     result.resolve({ ...edits(), dispose });
     queueMicrotask(() => edge.dispose());
     await pending;
-    expect(dispose).toHaveBeenCalledTimes(1);
-    expect(editor.getText()).toBe("old text");
-    expect(fs.readFileSync(otherPath, "utf8")).toBe("old target");
+    assert.equal(dispose.mock.callCount(), 1);
+    assert.equal(editor.getText(), "old text");
+    assert.equal(fs.readFileSync(otherPath, "utf8"), "old target");
   });
 
   for (const [context, change] of [
@@ -300,10 +302,10 @@ describe("refactor request ownership", () => {
     ["cursor", (target) => target.setCursorBufferPosition([0, 5])],
     ["destroyed editor", (target) => target.destroy()],
   ]) {
-    it(`does not open a prompt after preparation outlives its ${context} context`, async () => {
+    it(`does not open a prompt after preparation outlives its ${context} context`, async (t) => {
       const prepared = deferred();
-      provide({ prepareRename: () => prepared.promise });
-      spyOn(mainModule, "promptForName").and.resolveTo(null);
+      provide(t, { prepareRename: () => prepared.promise });
+      t.mock.method(mainModule, "promptForName", async () => null);
       const pending = mainModule.rename();
       change(editor);
       prepared.resolve({
@@ -316,76 +318,83 @@ describe("refactor request ownership", () => {
       await pending.catch((error) => {
         failure = error;
       });
-      expect(failure).toBeUndefined();
-      expect(mainModule.promptForName).not.toHaveBeenCalled();
+      assert.equal(failure, undefined);
+      assert.equal(mainModule.promptForName.mock.callCount(), 0);
     });
   }
 
-  it("suppresses retired provider errors rather than posting a late notification", async () => {
+  it("suppresses retired provider errors rather than posting a late notification", async (t) => {
     const result = deferred();
-    const { provider } = provide({
-      rename: jasmine.createSpy("rename").and.returnValue(result.promise),
+    const { provider } = provide(t, {
+      rename: t.mock.fn(() => result.promise),
     });
     const { pending } = await confirm(provider);
     await lumine.packages.deactivatePackage("refactor");
-    spyOn(lumine.notifications, "addError").and.callThrough();
+    t.mock.method(lumine.notifications, "addError");
     result.reject(new Error("Retired provider failed"));
     await pending;
-    expect(lumine.notifications.addError).not.toHaveBeenCalled();
+    assert.equal(lumine.notifications.addError.mock.callCount(), 0);
   });
 
-  it("does not post an obsolete provider error after the source text changes", async () => {
+  it("does not post an obsolete provider error after the source text changes", async (t) => {
     const result = deferred();
-    const { provider } = provide({
-      rename: jasmine.createSpy("rename").and.returnValue(result.promise),
+    const { provider } = provide(t, {
+      rename: t.mock.fn(() => result.promise),
     });
     const { pending } = await confirm(provider);
     editor.setText("User changed the source");
-    spyOn(lumine.notifications, "addError").and.callThrough();
+    t.mock.method(lumine.notifications, "addError");
     result.reject(new Error("Old symbol request failed"));
     await pending;
-    expect(lumine.notifications.addError).not.toHaveBeenCalled();
-    expect(editor.getText()).toBe("User changed the source");
+    assert.equal(lumine.notifications.addError.mock.callCount(), 0);
+    assert.equal(editor.getText(), "User changed the source");
   });
 
-  it("abandons loaded-file edits without touching any target when loading outlives deactivation", async () => {
+  it("abandons loaded-file edits without touching any target when loading outlives deactivation", async (t) => {
     const loaded = await TextBuffer.load(otherPath);
     const gate = deferred();
     const load = TextBuffer.load.bind(TextBuffer);
-    spyOn(TextBuffer, "load").and.callFake((target) =>
+    t.mock.method(TextBuffer, "load", (target) =>
       target === otherPath ? gate.promise : load(target),
     );
-    const { provider } = provide({ rename: jasmine.createSpy("rename").and.resolveTo(edits()) });
+    const { provider } = provide(t, {
+      rename: t.mock.fn(
+        ((value) => () => {
+          return Promise.resolve(value);
+        })(edits()),
+      ),
+    });
     const { pending } = await confirm(provider);
-    await conditionPromise(() => TextBuffer.load.calls.count() > 0);
-    expect(editor.getText()).toBe("old text");
+    await conditionPromise(() => TextBuffer.load.mock.callCount() > 0);
+    assert.equal(editor.getText(), "old text");
     await lumine.packages.deactivatePackage("refactor");
     gate.resolve(loaded);
     await pending;
     await conditionPromise(() => loaded.isDestroyed());
-    expect(editor.getText()).toBe("old text");
-    expect(fs.readFileSync(otherPath, "utf8")).toBe("old target");
+    assert.equal(editor.getText(), "old text");
+    assert.equal(fs.readFileSync(otherPath, "utf8"), "old target");
   });
 
-  it("preserves provider-owned applied edits without applying them a second time", async () => {
+  it("preserves provider-owned applied edits without applying them a second time", async (t) => {
     lumine.config.set("refactor.offerUndoNotification", true);
-    const dispose = jasmine.createSpy("dispose");
-    const { provider } = provide({
-      rename: jasmine.createSpy("rename").and.callFake(() => {
+    const dispose = t.mock.fn();
+    const { provider } = provide(t, {
+      rename: t.mock.fn(() => {
         editor.setText("Provider already applied its rename");
         return Promise.resolve({ outcome: "applied", paths: [filePath], dispose });
       }),
     });
     const { pending } = await confirm(provider);
     await pending;
-    expect(dispose).toHaveBeenCalledTimes(1);
-    expect(editor.getText()).toBe("Provider already applied its rename");
-    expect(
+    assert.equal(dispose.mock.callCount(), 1);
+    assert.equal(editor.getText(), "Provider already applied its rename");
+    assert.equal(
       lumine.notifications.getNotifications().some((item) => item.getType() === "success"),
-    ).toBe(true);
+      true,
+    );
   });
 
-  it("leaves user changes in another target alone while unopened files are still loading", async () => {
+  it("leaves user changes in another target alone while unopened files are still loading", async (t) => {
     const targetPath = path.join(directory, "open-target.txt");
     fs.writeFileSync(targetPath, "old target");
     const targetEditor = await lumine.workspace.open(targetPath);
@@ -393,7 +402,7 @@ describe("refactor request ownership", () => {
     const loaded = await TextBuffer.load(otherPath);
     const gate = deferred();
     const load = TextBuffer.load.bind(TextBuffer);
-    spyOn(TextBuffer, "load").and.callFake((target) =>
+    t.mock.method(TextBuffer, "load", (target) =>
       target === otherPath ? gate.promise : load(target),
     );
     const result = edits();
@@ -406,48 +415,48 @@ describe("refactor request ownership", () => {
         newText: "new",
       },
     ]);
-    const { provider } = provide({ rename: jasmine.createSpy("rename").and.resolveTo(result) });
+    const { provider } = provide(t, {
+      rename: t.mock.fn(async () => result),
+    });
     const { pending } = await confirm(provider);
-    await conditionPromise(() => TextBuffer.load.calls.count() > 0);
+    await conditionPromise(() => TextBuffer.load.mock.callCount() > 0);
     targetEditor.setText("User changed this target");
     gate.resolve(loaded);
     await pending;
-    expect(editor.getText()).toBe("old text");
-    expect(targetEditor.getText()).toBe("User changed this target");
-    expect(fs.readFileSync(otherPath, "utf8")).toBe("old target");
-    expect(loaded.isDestroyed()).toBe(true);
+    assert.equal(editor.getText(), "old text");
+    assert.equal(targetEditor.getText(), "User changed this target");
+    assert.equal(fs.readFileSync(otherPath, "utf8"), "old target");
+    assert.equal(loaded.isDestroyed(), true);
   });
 
   for (const change of ["text", "path"]) {
-    it(`rejects a target whose ${change} changed and returned during preparation`, async () => {
+    it(`rejects a target whose ${change} changed and returned during preparation`, async (t) => {
       const apply = require(path.join(packagePath, "lib/apply-edits"));
       const buffer = editor.getBuffer();
       const loaded = await TextBuffer.load(otherPath);
       const gate = deferred();
-      spyOn(TextBuffer, "load").and.returnValue(gate.promise);
-      const textChanges = spyOn(buffer, "onDidChange").and.callThrough();
-      const pathChanges = spyOn(buffer, "onDidChangePath").and.callThrough();
+      t.mock.method(TextBuffer, "load", () => gate.promise);
+      const textChanges = t.mock.method(buffer, "onDidChange");
+      const pathChanges = t.mock.method(buffer, "onDidChangePath");
       const pending = apply.execute(edits().edits);
       try {
-        expect(textChanges).not.toHaveBeenCalled();
-        expect(pathChanges).not.toHaveBeenCalled();
+        assert.equal(textChanges.mock.callCount(), 0);
+        assert.equal(pathChanges.mock.callCount(), 0);
         if (change === "text") {
           buffer.setText("user edit");
-          expect(buffer.undo()).toBeTrue();
+          assert.equal(buffer.undo(), true);
         } else {
           buffer.setPath(`${filePath}.moved`);
           buffer.setPath(filePath);
         }
-        expect(buffer.getText()).toBe("old text");
-        expect(buffer.getPath()).toBe(filePath);
+        assert.equal(buffer.getText(), "old text");
+        assert.equal(buffer.getPath(), filePath);
 
         gate.resolve(loaded);
-        await expectAsync(pending).toBeRejectedWith(
-          jasmine.objectContaining({ name: "AbortError" }),
-        );
-        expect(buffer.getText()).toBe("old text");
-        expect(fs.readFileSync(otherPath, "utf8")).toBe("old target");
-        expect(loaded.isDestroyed()).toBeTrue();
+        await assert.rejects(pending, { name: "AbortError" });
+        assert.equal(buffer.getText(), "old text");
+        assert.equal(fs.readFileSync(otherPath, "utf8"), "old target");
+        assert.equal(loaded.isDestroyed(), true);
       } finally {
         gate.resolve(loaded);
         await Promise.allSettled([pending]);
@@ -465,61 +474,72 @@ describe("refactor request ownership", () => {
       other.setText("changed by an observer");
     });
     try {
-      await expectAsync(apply.execute(edits().edits)).toBeRejectedWith(
-        jasmine.objectContaining({ name: "AbortError" }),
-      );
-      expect(updated).toBeTrue();
-      expect(editor.getText()).toBe("old text");
-      expect(other.getText()).toBe("changed by an observer");
-      expect(fs.readFileSync(otherPath, "utf8")).toBe("old target");
+      await assert.rejects(apply.execute(edits().edits), { name: "AbortError" });
+      assert.equal(updated, true);
+      assert.equal(editor.getText(), "old text");
+      assert.equal(other.getText(), "changed by an observer");
+      assert.equal(fs.readFileSync(otherPath, "utf8"), "old target");
     } finally {
       subscription.dispose();
     }
   });
 
-  it("does not save an isolated loaded buffer over a target opened while loading", async () => {
+  it("does not save an isolated loaded buffer over a target opened while loading", async (t) => {
     const loaded = await TextBuffer.load(otherPath);
     const gate = deferred();
     const load = TextBuffer.load.bind(TextBuffer);
-    spyOn(TextBuffer, "load").and.callFake((target) =>
+    const originalLoad = TextBuffer.load;
+    t.mock.method(TextBuffer, "load", (target) =>
       target === otherPath ? gate.promise : load(target),
     );
-    const { provider } = provide({ rename: jasmine.createSpy("rename").and.resolveTo(edits()) });
+    const { provider } = provide(t, {
+      rename: t.mock.fn(
+        ((value) => () => {
+          return Promise.resolve(value);
+        })(edits()),
+      ),
+    });
     const { pending } = await confirm(provider);
-    await conditionPromise(() => TextBuffer.load.calls.count() > 0);
-    TextBuffer.load.and.callThrough();
+    await conditionPromise(() => TextBuffer.load.mock.callCount() > 0);
+    TextBuffer.load.mock.mockImplementation(originalLoad);
     const newEditor = await lumine.workspace.open(otherPath);
     newEditor.setText("New open editor text");
     gate.resolve(loaded);
     await pending;
-    expect(editor.getText()).toBe("old text");
-    expect(newEditor.getText()).toBe("New open editor text");
-    expect(fs.readFileSync(otherPath, "utf8")).toBe("old target");
-    expect(loaded.isDestroyed()).toBe(true);
+    assert.equal(editor.getText(), "old text");
+    assert.equal(newEditor.getText(), "New open editor text");
+    assert.equal(fs.readFileSync(otherPath, "utf8"), "old target");
+    assert.equal(loaded.isDestroyed(), true);
   });
 
-  it("revalidates the same buffer when its original view closes during another target's load", async () => {
+  it("revalidates the same buffer when its original view closes during another target's load", async (t) => {
     const workspace = lumine.workspace;
     const sibling = editor.copy();
     workspace.paneForItem(editor).splitRight({ items: [sibling], activate: false });
     const buffer = editor.getBuffer();
     const loaded = await TextBuffer.load(otherPath);
     const gate = deferred();
-    spyOn(TextBuffer, "load").and.returnValue(gate.promise);
-    const lookup = spyOn(workspace, "getTextEditorsForBuffer").and.callThrough();
+    t.mock.method(TextBuffer, "load", () => gate.promise);
+    const lookup = t.mock.method(workspace, "getTextEditorsForBuffer");
     const apply = require(path.join(packagePath, "lib/apply-edits"));
     const pending = apply.execute(edits().edits, { window: workspace.getMainWindow() });
     try {
-      expect(TextBuffer.load).toHaveBeenCalledOnceWith(otherPath);
+      assert.deepEqual(
+        TextBuffer.load.mock.calls.map((call) => call.arguments),
+        [[otherPath]],
+      );
       editor.destroy();
-      expect(sibling.getBuffer()).toBe(buffer);
+      assert.equal(sibling.getBuffer(), buffer);
       gate.resolve(loaded);
       const response = await pending;
       response.dispose();
 
-      expect(lookup).toHaveBeenCalledOnceWith(buffer);
-      expect(sibling.getText()).toBe("new text");
-      expect(fs.readFileSync(otherPath, "utf8")).toBe("new target");
+      assert.deepEqual(
+        lookup.mock.calls.map((call) => call.arguments),
+        [[buffer]],
+      );
+      assert.equal(sibling.getText(), "new text");
+      assert.equal(fs.readFileSync(otherPath, "utf8"), "new target");
     } finally {
       gate.resolve(loaded);
       await Promise.allSettled([pending]);
@@ -533,13 +553,14 @@ describe("refactor request ownership", () => {
       listener.dispose();
       buffer.append(" by hand");
     });
-    await expectAsync(apply.execute(edits().edits)).toBeRejectedWithError(
-      /Another edit interrupted/,
+    await assert.rejects(
+      apply.execute(edits().edits),
+      (error) => error instanceof Error && /Another edit interrupted/.test(error.message),
     );
-    expect(editor.getText()).toBe("new text by hand");
-    expect(fs.readFileSync(otherPath, "utf8")).toBe("old target");
+    assert.equal(editor.getText(), "new text by hand");
+    assert.equal(fs.readFileSync(otherPath, "utf8"), "old target");
     editor.undo();
-    expect(editor.getText()).toBe("new text");
+    assert.equal(editor.getText(), "new text");
   });
 
   it("compensates a previous undo when its listener edits the next target", async () => {
@@ -550,19 +571,24 @@ describe("refactor request ownership", () => {
       listener.dispose();
       other.getBuffer().append(" by hand");
     });
-    expect(await response.revert()).toBeFalse();
-    expect(editor.getText()).toBe("new text");
-    expect(other.getText()).toBe("new target by hand");
+    assert.equal(await response.revert(), false);
+    assert.equal(editor.getText(), "new text");
+    assert.equal(other.getText(), "new target by hand");
   });
 
-  it("compensates earlier buffers and propagates an exception during undo", async () => {
+  it("compensates earlier buffers and propagates an exception during undo", async (t) => {
     const apply = require(path.join(packagePath, "lib/apply-edits"));
     const other = await lumine.workspace.open(otherPath);
     const response = await apply.execute(edits().edits);
-    spyOn(other.getBuffer(), "revertToCheckpoint").and.throwError("undo failed");
-    await expectAsync(response.revert()).toBeRejectedWithError("undo failed");
-    expect(editor.getText()).toBe("new text");
-    expect(other.getText()).toBe("new target");
+    t.mock.method(other.getBuffer(), "revertToCheckpoint", () => {
+      throw new Error("undo failed");
+    });
+    await assert.rejects(
+      response.revert(),
+      (error) => error instanceof Error && error.message === "undo failed",
+    );
+    assert.equal(editor.getText(), "new text");
+    assert.equal(other.getText(), "new target");
   });
 
   it("reports an incomplete undo rather than compensating over a new edit", async () => {
@@ -573,72 +599,103 @@ describe("refactor request ownership", () => {
       listener.dispose();
       editor.getBuffer().append(" by hand");
     });
-    await expectAsync(response.revert()).toBeRejectedWithError(/incomplete[\s\S]*origin\.txt/);
-    expect(editor.getText()).toBe("old text by hand");
-    expect(other.getText()).toBe("new target");
+    await assert.rejects(
+      response.revert(),
+      (error) => error instanceof Error && /incomplete[\s\S]*origin\.txt/.test(error.message),
+    );
+    assert.equal(editor.getText(), "old text by hand");
+    assert.equal(other.getText(), "new target");
   });
 
-  it("reports every file that failed to save during undo", async () => {
+  it("reports every file that failed to save during undo", async (t) => {
     const apply = require(path.join(packagePath, "lib/apply-edits"));
     const other = await lumine.workspace.open(otherPath);
     lumine.config.set("refactor.saveAfterEditInOpenBuffers", true);
     const response = await apply.execute(edits().edits);
-    spyOn(editor, "save").and.rejectWith(new Error("first save"));
-    spyOn(other, "save").and.rejectWith(new Error("second save"));
-    await expectAsync(response.revert()).toBeRejectedWithError(
-      /incomplete[\s\S]*origin\.txt: first save[\s\S]*closed\.txt: second save/,
+    t.mock.method(
+      editor,
+      "save",
+      ((value) => () => {
+        return Promise.reject(value);
+      })(new Error("first save")),
     );
-    expect(fs.readFileSync(filePath, "utf8")).toBe("new text");
-    expect(fs.readFileSync(otherPath, "utf8")).toBe("new target");
+    t.mock.method(
+      other,
+      "save",
+      ((value) => () => {
+        return Promise.reject(value);
+      })(new Error("second save")),
+    );
+    await assert.rejects(
+      response.revert(),
+      (error) =>
+        error instanceof Error &&
+        /incomplete[\s\S]*origin\.txt: first save[\s\S]*closed\.txt: second save/.test(
+          error.message,
+        ),
+    );
+    assert.equal(fs.readFileSync(filePath, "utf8"), "new text");
+    assert.equal(fs.readFileSync(otherPath, "utf8"), "new target");
   });
 
-  it("retires an unresponsive provider on unload and allows new renames after cancellation", async () => {
+  it("retires an unresponsive provider on unload and allows new renames after cancellation", async (t) => {
     const held = deferred();
-    const { provider } = provide({
-      rename: jasmine.createSpy("rename").and.returnValue(held.promise),
+    const { provider } = provide(t, {
+      rename: t.mock.fn(() => held.promise),
     });
     const { pending } = await confirm(provider);
-    const signal = provider.rename.calls.first().args[3].signal;
+    const signal = provider.rename.mock.calls.at(0).arguments[3].signal;
     const closing = new AbortController();
     try {
       await mainModule.prepareToUnloadWindow(closing.signal);
-      expect(signal.aborted).toBeTrue();
+      assert.equal(signal.aborted, true);
       await pending;
       await mainModule.rename();
-      expect(provider.rename).toHaveBeenCalledTimes(1);
+      assert.equal(provider.rename.mock.callCount(), 1);
       closing.abort();
-      spyOn(mainModule, "promptForName").and.resolveTo("other");
-      provider.rename.and.resolveTo({ outcome: "aborted" });
+      t.mock.method(mainModule, "promptForName", async () => "other");
+      provider.rename.mock.mockImplementation(
+        ((value) => () => {
+          return Promise.resolve(value);
+        })({ outcome: "aborted" }),
+      );
       await mainModule.rename();
-      expect(provider.rename).toHaveBeenCalledTimes(2);
+      assert.equal(provider.rename.mock.callCount(), 2);
     } finally {
       closing.abort();
       held.resolve(null);
     }
   });
 
-  it("drains rename and undo writes and blocks undo until the close is cancelled", async () => {
+  it("drains rename and undo writes and blocks undo until the close is cancelled", async (t) => {
     lumine.config.set("refactor.offerUndoNotification", true);
     const loaded = await TextBuffer.load(otherPath);
-    spyOn(TextBuffer, "load").and.resolveTo(loaded);
+    t.mock.method(TextBuffer, "load", async () => loaded);
     const save = loaded.save.bind(loaded);
     const gate = deferred(),
       undoGate = deferred();
-    const saving = spyOn(loaded, "save").and.callFake(async () => {
-      await (saving.calls.count() === 1 ? gate : undoGate).promise;
+    let saves = 0;
+    const saving = t.mock.method(loaded, "save", async () => {
+      await (++saves === 1 ? gate : undoGate).promise;
       return save();
     });
-    const { provider } = provide({ rename: jasmine.createSpy("rename").and.resolveTo(edits()) });
+    const { provider } = provide(t, {
+      rename: t.mock.fn(
+        ((value) => () => {
+          return Promise.resolve(value);
+        })(edits()),
+      ),
+    });
     const closing = new AbortController(),
       retry = new AbortController();
     let notification;
     try {
       const { pending } = await confirm(provider);
-      await conditionPromise(() => saving.calls.any());
+      await conditionPromise(() => saving.mock.callCount() > 0);
       let drained = false;
       const ready = mainModule.prepareToUnloadWindow(closing.signal).then(() => (drained = true));
       await flush();
-      expect(drained).toBeFalse();
+      assert.equal(drained, false);
       gate.resolve();
       await Promise.all([pending, ready]);
       notification = lumine.notifications
@@ -646,20 +703,20 @@ describe("refactor request ownership", () => {
         .find((item) => item.getOptions().buttons?.[0]?.text === "Undo");
       const undo = notification.getOptions().buttons[0].onDidClick;
       await undo();
-      expect(editor.getText()).toBe("new text");
-      expect(saving).toHaveBeenCalledTimes(1);
+      assert.equal(editor.getText(), "new text");
+      assert.equal(saving.mock.callCount(), 1);
 
       closing.abort();
       const reverting = undo();
-      await conditionPromise(() => saving.calls.count() === 2);
+      await conditionPromise(() => saving.mock.callCount() === 2);
       drained = false;
       const done = mainModule.prepareToUnloadWindow(retry.signal).then(() => (drained = true));
       await flush();
-      expect(drained).toBeFalse();
+      assert.equal(drained, false);
       undoGate.resolve();
       await Promise.all([reverting, done]);
-      expect(fs.readFileSync(otherPath, "utf8")).toBe("old target");
-      expect(loaded.isDestroyed()).toBeTrue();
+      assert.equal(fs.readFileSync(otherPath, "utf8"), "old target");
+      assert.equal(loaded.isDestroyed(), true);
     } finally {
       gate.resolve();
       undoGate.resolve();
@@ -674,10 +731,10 @@ describe("refactor request ownership", () => {
     const response = await apply.execute(edits().edits);
     try {
       const undo = response.revert();
-      expect(response.revert()).toBe(undo);
-      expect(await undo).toBeTrue();
-      expect(editor.getText()).toBe("old text");
-      expect(fs.readFileSync(otherPath, "utf8")).toBe("old target");
+      assert.equal(response.revert(), undo);
+      assert.equal(await undo, true);
+      assert.equal(editor.getText(), "old text");
+      assert.equal(fs.readFileSync(otherPath, "utf8"), "old target");
     } finally {
       response.dispose();
     }
@@ -706,45 +763,51 @@ describe("refactor request ownership", () => {
         }
         if (change === "lost history") other.getBuffer().clearUndoStack();
         const diskText = fs.readFileSync(otherPath, "utf8");
-        expect(await response.revert()).toBeFalse();
-        expect(editor.getText()).toBe("new text");
+        assert.equal(await response.revert(), false);
+        assert.equal(editor.getText(), "new text");
         if (other)
-          expect(other.getText()).toBe(change === "edited" ? "new target by hand" : "new target");
-        expect(fs.readFileSync(otherPath, "utf8")).toBe(diskText);
+          assert.equal(other.getText(), change === "edited" ? "new target by hand" : "new target");
+        assert.equal(fs.readFileSync(otherPath, "utf8"), diskText);
       } finally {
         response.dispose();
       }
     });
   }
 
-  it("does not roll back a later user edit when a pending save fails", async () => {
+  it("does not roll back a later user edit when a pending save fails", async (t) => {
     const apply = require(path.join(packagePath, "lib/apply-edits"));
     const loaded = await TextBuffer.load(otherPath);
-    spyOn(TextBuffer, "load").and.resolveTo(loaded);
+    t.mock.method(TextBuffer, "load", async () => loaded);
     const pending = deferred();
-    spyOn(loaded, "save").and.returnValue(pending.promise);
+    t.mock.method(loaded, "save", () => pending.promise);
     const rename = apply.execute(edits().edits);
-    await conditionPromise(() => loaded.save.calls.any());
+    await conditionPromise(() => loaded.save.mock.callCount() > 0);
     editor.getBuffer().append(" by hand");
     pending.reject(new Error("save failed"));
-    await expectAsync(rename).toBeRejectedWithError(/prevented rollback/);
-    expect(editor.getText()).toBe("new text by hand");
-    expect(loaded.isDestroyed()).toBeTrue();
-    expect(fs.readFileSync(otherPath, "utf8")).toBe("old target");
+    await assert.rejects(
+      rename,
+      (error) => error instanceof Error && /prevented rollback/.test(error.message),
+    );
+    assert.equal(editor.getText(), "new text by hand");
+    assert.equal(loaded.isDestroyed(), true);
+    assert.equal(fs.readFileSync(otherPath, "utf8"), "old target");
   });
 
-  it("releases a loaded buffer if applying its edits fails before checkpoint ownership transfers", async () => {
+  it("releases a loaded buffer if applying its edits fails before checkpoint ownership transfers", async (t) => {
     const apply = require(path.join(packagePath, "lib/apply-edits"));
     const loaded = await TextBuffer.load(otherPath);
-    spyOn(TextBuffer, "load").and.resolveTo(loaded);
-    spyOn(loaded, "destroy").and.callThrough();
-    spyOn(apply, "applyEditsToBuffer").and.throwError("Controlled edit failure");
+    t.mock.method(TextBuffer, "load", async () => loaded);
+    t.mock.method(loaded, "destroy");
+    t.mock.method(apply, "applyEditsToBuffer", () => {
+      throw new Error("Controlled edit failure");
+    });
     try {
-      await expectAsync(apply.execute(new Map([[otherPath, []]]))).toBeRejectedWithError(
-        "Controlled edit failure",
+      await assert.rejects(
+        apply.execute(new Map([[otherPath, []]])),
+        (error) => error instanceof Error && error.message === "Controlled edit failure",
       );
-      expect(loaded.destroy).toHaveBeenCalledTimes(1);
-      expect(fs.readFileSync(otherPath, "utf8")).toBe("old target");
+      assert.equal(loaded.destroy.mock.callCount(), 1);
+      assert.equal(fs.readFileSync(otherPath, "utf8"), "old target");
     } finally {
       if (!loaded.isDestroyed()) loaded.destroy();
     }
