@@ -13,15 +13,6 @@ describe("refactor request ownership", () => {
 
   let mainModule, packagePath, editor, directory, filePath, otherPath, providers;
 
-  function deferred() {
-    let resolve, reject;
-    const promise = new Promise((done, fail) => {
-      resolve = done;
-      reject = fail;
-    });
-    return { promise, resolve, reject };
-  }
-
   async function flush() {
     for (let turn = 0; turn < 15; turn++) await Promise.resolve();
   }
@@ -110,7 +101,7 @@ describe("refactor request ownership", () => {
   });
 
   it("retires an in-flight rename when the source becomes read-only", async (t) => {
-    const response = deferred();
+    const response = Promise.withResolvers();
     const { provider } = provide(t, {
       rename: t.mock.fn(() => response.promise),
     });
@@ -165,7 +156,7 @@ describe("refactor request ownership", () => {
   });
 
   it("does not recreate a prompt when preparation completes after deactivation", async (t) => {
-    const prepared = deferred();
+    const prepared = Promise.withResolvers();
     provide(t, { prepareRename: () => prepared.promise });
     t.mock.method(mainModule, "promptForName");
     const pending = mainModule.rename();
@@ -239,7 +230,7 @@ describe("refactor request ownership", () => {
   });
 
   it("ignores a provider edit result returned after deactivation", async (t) => {
-    const result = deferred();
+    const result = Promise.withResolvers();
     const { provider } = provide(t, {
       rename: t.mock.fn(() => result.promise),
     });
@@ -252,7 +243,7 @@ describe("refactor request ownership", () => {
   });
 
   it("does not overwrite source text edited while a provider response is pending", async (t) => {
-    const result = deferred();
+    const result = Promise.withResolvers();
     const { provider } = provide(t, {
       rename: t.mock.fn(() => result.promise),
     });
@@ -265,7 +256,7 @@ describe("refactor request ownership", () => {
   });
 
   it("rejects a withdrawn provider's pending edit result", async (t) => {
-    const result = deferred();
+    const result = Promise.withResolvers();
     const dispose = t.mock.fn();
     const { provider, edge } = provide(t, {
       rename: t.mock.fn(() => result.promise),
@@ -280,7 +271,7 @@ describe("refactor request ownership", () => {
   });
 
   it("releases the result once when a provider retires between resolution and delivery", async (t) => {
-    const result = deferred();
+    const result = Promise.withResolvers();
     const dispose = t.mock.fn();
     const { provider, edge } = provide(t, {
       rename: t.mock.fn(() => result.promise),
@@ -300,7 +291,7 @@ describe("refactor request ownership", () => {
     ["destroyed editor", (target) => target.destroy()],
   ]) {
     it(`does not open a prompt after preparation outlives its ${context} context`, async (t) => {
-      const prepared = deferred();
+      const prepared = Promise.withResolvers();
       provide(t, { prepareRename: () => prepared.promise });
       t.mock.method(mainModule, "promptForName", async () => null);
       const pending = mainModule.rename();
@@ -321,7 +312,7 @@ describe("refactor request ownership", () => {
   }
 
   it("suppresses retired provider errors rather than posting a late notification", async (t) => {
-    const result = deferred();
+    const result = Promise.withResolvers();
     const { provider } = provide(t, {
       rename: t.mock.fn(() => result.promise),
     });
@@ -334,7 +325,7 @@ describe("refactor request ownership", () => {
   });
 
   it("does not post an obsolete provider error after the source text changes", async (t) => {
-    const result = deferred();
+    const result = Promise.withResolvers();
     const { provider } = provide(t, {
       rename: t.mock.fn(() => result.promise),
     });
@@ -349,7 +340,7 @@ describe("refactor request ownership", () => {
 
   it("abandons loaded-file edits without touching any target when loading outlives deactivation", async (t) => {
     const loaded = await TextBuffer.load(otherPath);
-    const gate = deferred();
+    const gate = Promise.withResolvers();
     const load = TextBuffer.load.bind(TextBuffer);
     t.mock.method(TextBuffer, "load", (target) =>
       target === otherPath ? gate.promise : load(target),
@@ -393,7 +384,7 @@ describe("refactor request ownership", () => {
     const targetEditor = await lumine.workspace.open(targetPath);
     lumine.workspace.paneForItem(editor).activateItem(editor);
     const loaded = await TextBuffer.load(otherPath);
-    const gate = deferred();
+    const gate = Promise.withResolvers();
     const load = TextBuffer.load.bind(TextBuffer);
     t.mock.method(TextBuffer, "load", (target) =>
       target === otherPath ? gate.promise : load(target),
@@ -427,7 +418,7 @@ describe("refactor request ownership", () => {
       const apply = require(path.join(packagePath, "lib/apply-edits"));
       const buffer = editor.getBuffer();
       const loaded = await TextBuffer.load(otherPath);
-      const gate = deferred();
+      const gate = Promise.withResolvers();
       t.mock.method(TextBuffer, "load", () => gate.promise);
       const textChanges = t.mock.method(buffer, "onDidChange");
       const pathChanges = t.mock.method(buffer, "onDidChangePath");
@@ -479,7 +470,7 @@ describe("refactor request ownership", () => {
 
   it("does not save an isolated loaded buffer over a target opened while loading", async (t) => {
     const loaded = await TextBuffer.load(otherPath);
-    const gate = deferred();
+    const gate = Promise.withResolvers();
     const load = TextBuffer.load.bind(TextBuffer);
     const originalLoad = TextBuffer.load;
     t.mock.method(TextBuffer, "load", (target) =>
@@ -507,7 +498,7 @@ describe("refactor request ownership", () => {
     workspace.paneForItem(editor).splitRight({ items: [sibling], activate: false });
     const buffer = editor.getBuffer();
     const loaded = await TextBuffer.load(otherPath);
-    const gate = deferred();
+    const gate = Promise.withResolvers();
     t.mock.method(TextBuffer, "load", () => gate.promise);
     const lookup = t.mock.method(workspace, "getTextEditorsForBuffer");
     const apply = require(path.join(packagePath, "lib/apply-edits"));
@@ -610,7 +601,7 @@ describe("refactor request ownership", () => {
   });
 
   it("retires an unresponsive provider on unload and allows new renames after cancellation", async (t) => {
-    const held = deferred();
+    const held = Promise.withResolvers();
     const { provider } = provide(t, {
       rename: t.mock.fn(() => held.promise),
     });
@@ -641,8 +632,8 @@ describe("refactor request ownership", () => {
     const loaded = await TextBuffer.load(otherPath);
     t.mock.method(TextBuffer, "load", async () => loaded);
     const save = loaded.save.bind(loaded);
-    const gate = deferred(),
-      undoGate = deferred();
+    const gate = Promise.withResolvers(),
+      undoGate = Promise.withResolvers();
     let saves = 0;
     const saving = t.mock.method(loaded, "save", async () => {
       await (++saves === 1 ? gate : undoGate).promise;
@@ -743,7 +734,7 @@ describe("refactor request ownership", () => {
     const apply = require(path.join(packagePath, "lib/apply-edits"));
     const loaded = await TextBuffer.load(otherPath);
     t.mock.method(TextBuffer, "load", async () => loaded);
-    const pending = deferred();
+    const pending = Promise.withResolvers();
     t.mock.method(loaded, "save", () => pending.promise);
     const rename = apply.execute(edits().edits);
     await conditionPromise(() => loaded.save.mock.callCount() > 0);
