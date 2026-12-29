@@ -221,6 +221,28 @@ describe("refactor", () => {
     assert.equal(editorB.getText(), "xxx aaa\n");
   });
 
+  it("sorts only the rename notification and keeps open and closed groups and Undo", async (t) => {
+    lumine.config.set("refactor.offerUndoNotification", true);
+    const lease = mainModule.consumeTreeViewSorting({
+      sortProjectPaths: async (paths) => paths.toReversed(),
+    });
+    t.after(() => lease.dispose());
+    addProvider(t, { rename: async () => resultFor("new") });
+    t.mock.method(mainModule, "promptForName", async () => "new");
+    await mainModule.rename({ target: editorA.getElement() });
+    const options = lumine.notifications
+      .getNotifications()
+      .find((n) => n.getMessage() === "Rename succeeded")
+      .getOptions();
+    assert.match(
+      options.detail,
+      /Open files in workspace:\n.*b\.js\n.*a\.js\n\nOther files:\n.*c\.js/,
+    );
+    await options.buttons[0].onDidClick();
+    assert.equal(editorA.getText(), "aaa bbb aaa\n");
+    assert.equal(fs.readFileSync(pathC, "utf8"), "aaa ccc\n");
+  });
+
   it("applies ordered edits against each preceding batch and saves closed files", async (t) => {
     const edit = (oldRange, newText) => ({ oldRange, newText });
     const batches = [

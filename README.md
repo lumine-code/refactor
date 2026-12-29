@@ -31,6 +31,7 @@ Rename acts on the editor that invoked the command, including an inactive split 
 
 ## Services
 
+- `tree-view.sorting`: consumed to order each group of affected files in the rename notification.
 - [`refactor.provider`](docs/refactor.provider.md): consumed to request rename edits from providers such as IDE backend packages.
 
 ## Contributing

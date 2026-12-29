@@ -42,6 +42,11 @@
     }
   },
   "consumedServices": {
+    "tree-view.sorting": {
+      "versions": {
+        "^1.1.0": "consumeTreeViewSorting"
+      }
+    },
     "refactor.provider": {
       "versions": {
         "^1.0.0": "consumeRefactor"
